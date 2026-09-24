@@ -125,7 +125,7 @@ export const createRuleRuntime = (
   height: number,
   overriddenTextIds: ReadonlySet<number>,
   activeTextIds: ReadonlySet<number>,
-  extras?: { idle?: boolean; turn?: number },
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
   ruleCounts?: ReadonlyMap<string, number>,
 ): RuleRuntime => ({
   buckets: createRuleBuckets(rules),
@@ -142,7 +142,7 @@ export const collectRuleRuntime = (
   items: MatchItem[],
   width: number,
   height: number,
-  extras?: { idle?: boolean; turn?: number },
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): RuleRuntime => {
   // Official `code()` re-parses until the `x is word` set stabilizes:
   // each pass reads the previous featureindex's word units, and a changed

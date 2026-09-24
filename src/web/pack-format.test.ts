@@ -152,6 +152,34 @@ describe('rewritePackModule', () => {
     })
     assert.equal(out, code)
   })
+
+  it('ignores import-shaped text inside strings, templates, and comments', () => {
+    const code = [
+      'const s="import(\\"./fake-1.js\\")";',
+      "const t='import{q}from\"./fake-2.js\"';",
+      'const tpl=`see import("./fake-3.js")`;',
+      '// import("./fake-4.js")\n',
+      '/* import{x}from"./fake-5.js" */',
+      'const real=()=>import("./live-6.js");',
+    ].join('')
+    const { staticDeps, dynamicDeps } = scanPackModuleDeps(code)
+    assert.deepEqual(staticDeps, [])
+    assert.deepEqual(dynamicDeps, ['live-6.js'])
+    const out = rewritePackModule(code, 'app.js', (name) => `/${name}`)
+    assert.equal(
+      out,
+      code.replace(
+        'import("./live-6.js")',
+        '__babaPack.import("live-6.js")',
+      ),
+    )
+  })
+
+  it('still detects imports inside template ${} expressions', () => {
+    const code = 'const tpl=`${import("./dyn-7.js")}`;'
+    const { dynamicDeps } = scanPackModuleDeps(code)
+    assert.deepEqual(dynamicDeps, ['dyn-7.js'])
+  })
 })
 
 // 注入到产物的 loader 只认这两个正则；断言它们保持全局标志，防止替换时

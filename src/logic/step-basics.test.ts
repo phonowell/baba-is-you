@@ -49,6 +49,74 @@ test('step reports changed when a blocked YOU move rewrites facing', () => {
   assert.equal(baba?.dir, 'right')
 })
 
+test('step reports changed when FOLLOW only acquires a lock', () => {
+  const level: LevelData = {
+    title: 'follow-lock-only',
+    width: 6,
+    height: 3,
+    items: [
+      createItem(1, 'baba', 4, 0, false),
+      createItem(2, 'keke', 3, 0, false),
+      createItem(3, 'keke', 0, 2, true),
+      createItem(4, 'follow', 1, 2, true),
+      createItem(5, 'baba', 2, 2, true),
+    ],
+  }
+
+  const state = createInitialState(level, 0)
+  // keke already faces the adjacent baba, so the step only writes the
+  // `followed` lock — position, facing and props all stay identical.
+  const flagged = {
+    ...state,
+    items: state.items.map((item) =>
+      item.id === 2 ? { ...item, dir: 'right' as const } : item,
+    ),
+  }
+  const result = step(flagged, null)
+  const keke = result.state.items.find((item) => item.id === 2)
+
+  assert.equal(result.changed, true)
+  assert.equal(keke?.x, 3)
+  assert.equal(keke?.dir, 'right')
+  assert.equal(keke?.followed, 1)
+})
+
+test('step reports unchanged when only turn-scoped flags sweep', () => {
+  const level: LevelData = {
+    title: 'flag-sweep-unchanged',
+    width: 5,
+    height: 3,
+    items: [
+      createItem(1, 'baba', 0, 0, false),
+      createItem(2, 'baba', 0, 2, true),
+      createItem(3, 'is', 1, 2, true),
+      createItem(4, 'you', 2, 2, true),
+    ],
+  }
+
+  const state = createInitialState(level, 0)
+  // `converted`/`spawned`/`teleported` are wiped at step entry and
+  // `floatLatch` is resampled there — a step whose only effect is that
+  // sweep has no semantic payload and must not grow the undo stack.
+  const flagged = {
+    ...state,
+    items: state.items.map((item) =>
+      item.isText
+        ? item
+        : {
+            ...item,
+            converted: true,
+            spawned: true,
+            teleported: true,
+            floatLatch: true,
+          },
+    ),
+  }
+  const result = step(flagged, null)
+
+  assert.equal(result.changed, false)
+})
+
 test('step sets status lose when all YOU are defeated', () => {
   const level: LevelData = {
     title: 'lose-on-defeat',

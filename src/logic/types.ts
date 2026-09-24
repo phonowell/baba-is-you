@@ -198,6 +198,16 @@ type PostfixCondition = {
 
 export type RuleCondition =
   | {
+      // Conjunction built by rule expansion (a conditional `mimic` copy
+      // must satisfy both its source's and the mimic rule's conditions;
+      // a `mimic not` protection carves `not <cond>` into the copy).
+      // Never parsed from rule text — every member must hold for the
+      // composite to hold.
+      kind: 'and'
+      conditions: readonly RuleCondition[]
+      negated?: boolean
+    }
+  | {
       kind: Exclude<InfixConditionKind, 'facing'>
       object: ConditionObjectWord
       negated?: boolean

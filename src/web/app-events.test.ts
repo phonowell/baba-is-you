@@ -13,7 +13,7 @@ type MutableViewState = {
   showReplayConfirm?: boolean
 }
 
-class TestHTMLElement {
+class TestElement {
   dataset: Record<string, string | undefined> = {}
 
   #closest = new Map<string, Element | null>()
@@ -27,6 +27,12 @@ class TestHTMLElement {
   }
 }
 
+class TestHTMLElement extends TestElement {}
+
+if (!('Element' in globalThis)) {
+  ;(globalThis as typeof globalThis & { Element: typeof TestElement }).Element =
+    TestElement as never
+}
 if (!('HTMLElement' in globalThis)) {
   ;(globalThis as typeof globalThis & { HTMLElement: typeof TestHTMLElement }).HTMLElement =
     TestHTMLElement as never
@@ -318,6 +324,32 @@ test('createRootClickHandler asks before playing: play-replay opens the confirm,
   } as unknown as MouseEvent)
   assert.equal(closes, 2)
   assert.equal(plays, 1)
+})
+
+test('createRootClickHandler follows a click landing on an SVG icon child', () => {
+  const state: MutableViewState = {
+    mode: 'game',
+    showReferenceDialog: false,
+  }
+  let opens = 0
+  const handler = createRootClickHandler({
+    viewState: createViewState(state),
+    toggleReferenceDialog: () => {},
+    closeReferenceDialog: () => {},
+    openReplayConfirm: () => {
+      opens += 1
+    },
+    ...noopGameDeps,
+  })
+
+  // The replay button embeds an inline SVG — `event.target` is the path
+  // element (an Element but not an HTMLElement), and the action must
+  // still resolve through `closest('[data-action]')`.
+  const path = new TestElement()
+  path.setClosest('[data-action]', createActionElement('play-replay'))
+  handler({ target: path } as unknown as MouseEvent)
+
+  assert.equal(opens, 1)
 })
 
 test('createRootClickHandler dismisses the replay confirm on backdrop clicks only', () => {

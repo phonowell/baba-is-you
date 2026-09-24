@@ -1,7 +1,12 @@
-import { resolveEmptyPropsByCell } from '../empty.js'
+import {
+  matchesEmptyCondition,
+  resolveEmptyPropsByCell,
+  toEmptyMatchContext,
+} from '../empty.js'
 import { fnvChar, fnvInt, fnvText, keyFor } from '../helpers.js'
 import {
   GROUP_NOUNS,
+  matchesRuleObjectWord,
   matchesRuleSubject,
   subjectRuleCandidates,
 } from '../rule-match.js'
@@ -24,7 +29,7 @@ import {
 } from './shared.js'
 
 import type { RuleRuntime } from '../rule-runtime.js'
-import type { Direction, Item, Rule } from '../types.js'
+import type { Direction, Item, Property, Rule } from '../types.js'
 
 // `chill` picks a deterministic direction per (turn, item) — the official
 // `random{-1,1}` pick stands in as a seeded hash so replays stay stable.
@@ -52,20 +57,17 @@ const OFFICIAL_DIR_INDEX: Record<Direction, number> = {
   down: 3,
 }
 
-// Target words for `fear`/`follow` objects: `text` matches text entities,
-// `all` any entity, negated objects everything but the word. Other nouns
-// resolve to the object type only — `follow baba` must not chase the
-// `baba` word card (officially text units are `text_*` objects). `empty`
-// and group subjects are unsupported (officially rare — empty cells can't
-// be resolved through the item matcher).
+// Target words for `fear`/`follow` objects resolve through the shared
+// object matcher — `text`/`all`/names plus `group*` membership and the
+// nameless `level` icon, so `follow group` can chase member units.
+// `empty` never matches a unit (cells handle it separately in fear).
 const matchesVerbTarget = (
   item: Item,
   word: string,
   negated: boolean,
+  groupMembers: RuleRuntime['context']['groupMembers'],
 ): boolean => {
-  const match =
-    word === 'all' ||
-    (word === 'text' ? item.isText : item.name === word && !item.isText)
+  const match = matchesRuleObjectWord(item, word, groupMembers)
   return negated ? !match : match
 }
 
@@ -75,13 +77,18 @@ const followDirectionForWords = (
   selfId: number,
   items: Item[],
   words: Array<{ word: string; negated: boolean }>,
+  groupMembers: RuleRuntime['context']['groupMembers'],
 ): Direction | null => {
   if (!words.length) return null
 
   let best: { dist: number; dx: number; dy: number } | null = null
   for (const candidate of items) {
     if (candidate.id === selfId) continue
-    if (!words.some((w) => matchesVerbTarget(candidate, w.word, w.negated)))
+    if (
+      !words.some((w) =>
+        matchesVerbTarget(candidate, w.word, w.negated, groupMembers),
+      )
+    )
       continue
     const dx = candidate.x - x
     const dy = candidate.y - y
@@ -143,7 +150,11 @@ const followAim = (
 
   for (const candidate of items) {
     if (candidate.id === item.id) continue
-    if (!words.some((w) => matchesVerbTarget(candidate, w.word, w.negated)))
+    if (
+      !words.some((w) =>
+        matchesVerbTarget(candidate, w.word, w.negated, context.groupMembers),
+      )
+    )
       continue
     const dx = candidate.x - item.x
     const dy = candidate.y - item.y
@@ -231,6 +242,9 @@ const fearDirection = (
     const [dx, dy] = MOVE_DELTAS[direction]
     const cx = item.x + dx
     const cy = item.y + dy
+    // Out-of-bounds cells are neither units nor `empty` pseudo-units —
+    // and the linear key would silently wrap to another row's cell.
+    if (cx < 0 || cy < 0 || cx >= width || cy >= height) continue
     const cell = cellItems.get(keyFor(cx, cy, width)) ?? []
     let diramount = 0
     for (const w of words) {
@@ -238,7 +252,11 @@ const fearDirection = (
         if (!cell.length) diramount += 1
         continue
       }
-      if (cell.some((c) => matchesVerbTarget(c, w.word, w.negated)))
+      if (
+        cell.some((c) =>
+          matchesVerbTarget(c, w.word, w.negated, context.groupMembers),
+        )
+      )
         diramount += 1
     }
     if (diramount > 0) {
@@ -352,11 +370,16 @@ export const applyMoveAdjective = (
     nudgeleft: 5,
     nudgedown: 6,
   }
+  // `props` are alphabetically sorted by resolve, so a multi-nudge unit
+  // must pick its direction by official take order, not prop order.
+  const NUDGE_TAKE_ORDER = Object.keys(NUDGE_DIRS) as Property[]
+  const nudgePropOf = (item: Item): string | undefined =>
+    NUDGE_TAKE_ORDER.find((prop) => hasProp(item, prop))
   const takeIndexOf = (item: Item): number => {
     if (hasProp(item, 'move')) return 0
     if (hasProp(item, 'auto')) return 1
     if (hasProp(item, 'chill')) return 2
-    const nudge = item.props.find((prop) => prop in TAKE_INDEX)
+    const nudge = nudgePropOf(item)
     return nudge ? TAKE_INDEX[nudge]! : 0
   }
   // Official `moves`: `add_moving_units` dedups a unit into ONE mover
@@ -420,7 +443,7 @@ export const applyMoveAdjective = (
     .sort((a, b) => takeIndexOf(a) - takeIndexOf(b) || a.id - b.id)
     .map((item) => {
       const takeIndex = takeIndexOf(item)
-      const nudge = item.props.find((prop) => prop in NUDGE_DIRS)
+      const nudge = nudgePropOf(item)
       const isMove = hasProp(item, 'move') || hasProp(item, 'chill')
       // Take-2 movers move in their facing dir (chill gets a fresh random
       // facing each turn); nudge movers ignore facing for their fixed dir.
@@ -435,6 +458,7 @@ export const applyMoveAdjective = (
         dir: hasProp(item, 'reverse') ? reverseDirection(dir) : dir,
         isMove,
         moves: movesOf(item),
+        take: takeIndex,
       }
     })
 
@@ -480,7 +504,34 @@ export const applyMoveAdjective = (
     }
   }
 
-  const movers = [...selfMovers, ...verbMovers]
+  // Each official take drains the movelist separately — take 2
+  // (move/auto/chill), then each nudge direction, then fear — so later
+  // groups must collide against earlier groups' committed positions, not
+  // the pre-pass board. Empty-push entries drain last.
+  const selfMoverIds = new Set(selfMovers.map((mover) => mover.id))
+  // A unit with both self-movement and `fear` keeps both behaviors: the
+  // self-move runs in its take below, and the fear move runs in the
+  // extra-steps loop (batch arrows dedupe by id, so it can't share the
+  // same drain).
+  const fearOnlyMovers = verbMovers.filter(
+    (mover) => !selfMoverIds.has(mover.id),
+  )
+  const moverGroups: Array<
+    Array<{ id: number; dir: Direction; isMove: boolean; moves: number }>
+  > = []
+  const takeTwo = selfMovers.filter((mover) => mover.take <= 2)
+  if (takeTwo.length) moverGroups.push(takeTwo)
+  for (const take of [3, 4, 5, 6]) {
+    const group = selfMovers.filter((mover) => mover.take === take)
+    if (group.length) moverGroups.push(group)
+  }
+  if (fearOnlyMovers.length) moverGroups.push(fearOnlyMovers)
+  const emptyPushed: Array<{
+    id: number
+    dir: Direction
+    isMove: boolean
+    moves: number
+  }> = []
 
   // `empty is move`/`auto`: empty pseudo-units (official unitid 2) move
   // in the direction their `empty is <dir>` rules set (`emptydir`) and
@@ -504,50 +555,65 @@ export const applyMoveAdjective = (
     emptyMovesCell,
   )
   if (emptyMoves) {
-    let dirProp: Direction | undefined
-    for (const rule of runtime.rules) {
-      if (
-        rule.kind === 'is-property' &&
-        rule.subject === 'empty' &&
-        !rule.subjectNegated &&
-        !rule.condition &&
-        !rule.objectNegated &&
-        (rule.object === 'right' ||
-          rule.object === 'up' ||
-          rule.object === 'left' ||
-          rule.object === 'down')
-      )
-        dirProp = rule.object as Direction
+    // Facing comes from the cell's own prop set — a conditional
+    // `empty near rock is right` lands in `emptyPropsByCell` only where
+    // its condition holds, so per-cell reads steer each pseudo-unit
+    // individually. Last in official dir order wins, like the last
+    // matching rule did.
+    const dirFromProps = (props: ReadonlySet<string>): Direction | undefined => {
+      let dir: Direction | undefined
+      for (const word of OFFICIAL_DIRS)
+        if (props.has(word)) dir = word
+      return dir
     }
     // `empty follow x` steers each empty cell toward the nearest target —
     // it overrides the direction prop like the official `emptydir`.
+    // Conditional follow rules evaluate per cell through the shared
+    // empty-condition matcher.
     const emptyFollowRules = runtime.buckets.follow.filter(
-      (rule) =>
-        rule.subject === 'empty' && !rule.subjectNegated && !rule.condition,
+      (rule) => rule.subject === 'empty' && !rule.subjectNegated,
     )
-    const dirAt = (x: number, y: number): Direction | undefined => {
+    const emptyMatchContext = emptyFollowRules.some(
+      (rule) => rule.condition !== undefined,
+    )
+      ? toEmptyMatchContext(runtime.context, runtime.width, runtime.height)
+      : undefined
+    const dirAt = (
+      x: number,
+      y: number,
+      props: ReadonlySet<string>,
+    ): Direction | undefined => {
       if (emptyFollowRules.length) {
+        const active = emptyMatchContext
+          ? emptyFollowRules.filter((rule) =>
+              matchesEmptyCondition(emptyMatchContext, x, y, rule.condition),
+            )
+          : emptyFollowRules
         const followed = followDirectionForWords(
           x,
           y,
           -1,
           items,
-          emptyFollowRules.map((rule) => ({
+          active.map((rule) => ({
             word: rule.object,
             negated: rule.objectNegated === true,
           })),
+          runtime.context.groupMembers,
         )
         if (followed) return followed
       }
-      return dirProp
+      return dirFromProps(props)
     }
     const grid = buildGrid(items, runtime.width)
-    const queued = new Set(movers.map((mover) => mover.id))
+    const queued = new Set<number>([
+      ...selfMoverIds,
+      ...verbMovers.map((mover) => mover.id),
+    ])
     for (const [key, props] of emptyPropsByCell) {
       if (!emptyMovesCell(props)) continue
       const x = key % runtime.width
       const y = (key - x) / runtime.width
-      const cellDir = dirAt(x, y)
+      const cellDir = dirAt(x, y, props)
       if (!cellDir) continue
       const dir = props.has('reverse')
         ? reverseDirection(cellDir)
@@ -574,16 +640,28 @@ export const applyMoveAdjective = (
           !hasProp(target, 'phantom') &&
           !queued.has(target.id)
         ) {
-          movers.push({ id: target.id, dir, isMove: false, moves: 1 })
+          emptyPushed.push({ id: target.id, dir, isMove: false, moves: 1 })
           queued.add(target.id)
         }
       }
     }
   }
 
-  if (!movers.length && !emptySwaps.length)
+  if (emptyPushed.length) moverGroups.push(emptyPushed)
+  if (!moverGroups.length && !emptySwaps.length)
     return { items, moved: aimed }
-  const moved = moveItemsBatch(items, runtime, movers)
+
+  // Drain each take group in order — each `moveItemsBatch` commits its
+  // moves before the next group's collision pass runs.
+  let movedItems = items
+  let anyMoved = false
+  const escalated = new Set<number>()
+  for (const group of moverGroups) {
+    const drained = moveItemsBatch(movedItems, runtime, group)
+    movedItems = drained.items
+    anyMoved ||= drained.moved
+    for (const id of drained.escalated) escalated.add(id)
+  }
 
   // Official `still_moving`: movers with queued moves left re-enter the
   // next take's drain — each extra move is a fresh collision pass that
@@ -592,10 +670,14 @@ export const applyMoveAdjective = (
   // re-queueing (its `solved` flag stays false). Movers escalated past
   // state 0 re-enter at state 10: pushes still resolve but the move/
   // chill flip-retry is skipped — a blocked extra move just stops.
-  let stillItems = moved.items
+  let stillItems = movedItems
   let stillMoved = false
-  const escalated = moved.escalated
-  let pending = selfMovers.filter((mover) => mover.moves > 1)
+  let pending: Array<{
+    id: number
+    dir: Direction
+    isMove: boolean
+    moves: number
+  }> = selfMovers.filter((mover) => mover.moves > 1)
   while (pending.length) {
     const before = new Map(stillItems.map((item) => [item.id, item]))
     const round = pending.flatMap((mover) => {
@@ -628,10 +710,13 @@ export const applyMoveAdjective = (
   // Fear movers carry `moves = maxfear`: the official take loop moves the
   // unit that many cells, each a full collision resolution — replay the
   // extra steps as fresh one-mover batches against the moved board.
+  // Dual move+fear units were withheld from the fear drain group above,
+  // so their whole flee sequence runs here after the self-move.
   let fearItems = stillItems
   let fearMoved = stillMoved
   for (const mover of verbMovers) {
-    for (let stepIndex = 1; stepIndex < mover.moves; stepIndex += 1) {
+    const start = selfMoverIds.has(mover.id) ? 0 : 1
+    for (let stepIndex = start; stepIndex < mover.moves; stepIndex += 1) {
       const extra = moveItemsBatch(fearItems, runtime, [
         { id: mover.id, dir: mover.dir, isMove: false },
       ])
@@ -641,12 +726,15 @@ export const applyMoveAdjective = (
   }
 
   if (!emptySwaps.length)
-    return { items: fearItems, moved: moved.moved || fearMoved || aimed }
+    return { items: fearItems, moved: anyMoved || fearMoved || aimed }
 
+  // The swap targets are written onto fresh clones — `byId` must index
+  // the clones, not the source board, or the swap lands nowhere.
   const byId = new Map<number, Item>()
   const next = fearItems.map((item) => {
-    byId.set(item.id, item)
-    return { ...item }
+    const clone = { ...item }
+    byId.set(item.id, clone)
+    return clone
   })
   let swapped = false
   for (const swap of emptySwaps) {
@@ -658,7 +746,7 @@ export const applyMoveAdjective = (
   }
   return {
     items: swapped ? next : fearItems,
-    moved: moved.moved || fearMoved || swapped || aimed,
+    moved: anyMoved || fearMoved || swapped || aimed,
   }
 }
 
@@ -986,7 +1074,12 @@ export const applyShift = (
     }
   }
 
-  if (!movers.length) return { items, moved: facingChanged }
+  // `facingChanged` writes live on `shiftedItems` — hand them back or
+  // the reported direction change never reaches the next stage.
+  if (!movers.length)
+    return facingChanged
+      ? { items: shiftedItems, moved: true }
+      : { items, moved: false }
 
   const shiftedResult = moveItemsBatch(shiftedItems, runtime, movers)
   // `been_seen` multiplicity: each extra queued entry is another step —

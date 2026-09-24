@@ -354,7 +354,15 @@ export const applyTransforms = (
     (rule) => rule.subject === 'empty' && !rule.subjectNegated,
   )
   if (emptyTransformRules.length) {
-    const emptyContext = createEmptyMatchContext(next, runtime.rules, width, height)
+    // `idle`/`often`/`seldom` verdicts must agree with the rest of the
+    // turn — the fresh context inherits the runtime's extras.
+    const emptyContext = createEmptyMatchContext(
+      next,
+      runtime.rules,
+      width,
+      height,
+      { idle: runtime.context.idle, turn: runtime.context.turn },
+    )
     const occupied = new Set<number>()
     for (const item of next) occupied.add(item.y * width + item.x)
 

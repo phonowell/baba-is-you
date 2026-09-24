@@ -4,7 +4,13 @@ import { isYouLike } from './step/shared.js'
 
 import { SPECIAL_NOUN_WORDS } from './types.js'
 
-import type { Direction, GameState, Item, RuleKind } from './types.js'
+import type {
+  Direction,
+  GameState,
+  Item,
+  RuleCondition,
+  RuleKind,
+} from './types.js'
 
 // State-space search over the step() pipeline. The engine is a pure
 // function, so BFS with a transposition table gives the shortest solution
@@ -94,9 +100,28 @@ const AUTO_PROPS = new Set([
 ])
 // `fear`/`follow`/`mimic` are rule kinds, never item props — their
 // autonomous movement only shows up in `state.rules`, so it must be
-// detected there rather than via AUTO_PROPS.
-const AUTONOMOUS_RULE_KINDS = new Set<RuleKind>(['fear', 'follow', 'mimic'])
+// detected there rather than via AUTO_PROPS. `make`/`write` spawn every
+// turn — a board with no `you` can still change on a wait, so they count
+// as autonomous too.
+const AUTONOMOUS_RULE_KINDS = new Set<RuleKind>([
+  'fear',
+  'follow',
+  'make',
+  'mimic',
+  'write',
+])
 const TURN_SENSITIVE_CONDITIONS = new Set(['often', 'seldom', 'idle'])
+const ROLL_CONDITIONS = new Set(['often', 'seldom'])
+
+// Expansion can wrap conditions in an `and` composite (conditional
+// mimic copies) — kind checks must look through it.
+const conditionHasKind = (
+  condition: RuleCondition,
+  kinds: ReadonlySet<string>,
+): boolean =>
+  condition.kind === 'and'
+    ? condition.conditions.some((sub) => conditionHasKind(sub, kinds))
+    : kinds.has(condition.kind)
 
 type BoardActivity = { hasYou: boolean; hasAuto: boolean; hasVirtualRules: boolean }
 
@@ -113,7 +138,10 @@ const boardActivity = (state: GameState): BoardActivity => {
     if (rule.subject === 'empty' || rule.subject === 'level')
       hasVirtualRules = true
     if (AUTONOMOUS_RULE_KINDS.has(rule.kind)) hasAuto = true
-    if (rule.condition && TURN_SENSITIVE_CONDITIONS.has(rule.condition.kind))
+    if (
+      rule.condition &&
+      conditionHasKind(rule.condition, TURN_SENSITIVE_CONDITIONS)
+    )
       hasTurnRules = true
   }
   return {
@@ -131,8 +159,11 @@ const boardActivity = (state: GameState): BoardActivity => {
 const isTurnSeeded = (state: GameState, chillOrTele: boolean): boolean => {
   if (chillOrTele) return true
   for (const rule of state.rules) {
-    const kind = rule.condition?.kind
-    if (kind === 'often' || kind === 'seldom') return true
+    if (
+      rule.condition &&
+      conditionHasKind(rule.condition, ROLL_CONDITIONS)
+    )
+      return true
     if (
       rule.kind === 'is-property' &&
       rule.subject === 'level' &&
@@ -181,11 +212,15 @@ const STATUS_CODES: Record<GameState['status'], number> = {
   lose: 3,
 }
 
-// Item identity = the same tuple set as the old key: name, x, y, dir,
-// isText, originName, prevX, prevY (props/rules are re-derived from the
-// layout each step and need no slots). Presence flags for the optional
-// fields live in `flags` so any raw value — `back` anchors can sit
-// off-board, e.g. prevX = -1 — stays distinct from absent. The pass
+// Item identity = the same tuple set as the old key plus the unit fields
+// that steer later turns: name, x, y, dir, isText, props (in order —
+// `word` membership changes the next parse), originName, prevX,
+// prevY, id and `followed` (a follow lock refers to an id). `converted`/
+// `spawned`/`teleported`/`floatLatch` are excluded — they are wiped or
+// resampled before the next step reads them, so they cannot split a
+// search state into a distinct future. Presence flags for the optional
+// fields live in `flags`/`flags2` so any raw value — `back` anchors can
+// sit off-board, e.g. prevX = -1 — stays distinct from absent. The pass
 // also reports `chill`/`tele` props so the turn-seeded check doesn't
 // rescan items.
 type ItemScan = { a: number; b: number; c: number; chillOrTele: boolean }
@@ -254,6 +289,43 @@ const scanItems = (state: GameState): ItemScan => {
     h1 ^= h1 >>> 15
     h2 ^= h2 >>> 16
     h3 ^= h3 >>> 13
+    // `followed`/`id` steer the next step (follow locks refer to unit
+    // ids), so boards that differ only there must not merge.
+    const flags2 = item.followed === undefined ? 0 : 1
+    h1 = Math.imul(h1 ^ flags2, 0xcc9e2d51)
+    h2 = Math.imul(h2 ^ flags2, 0x1b873593)
+    h3 = Math.imul(h3 ^ flags2, 0x27d4eb2f)
+    h1 ^= h1 >>> 15
+    h2 ^= h2 >>> 16
+    h3 ^= h3 >>> 13
+    h1 = Math.imul(h1 ^ item.id, 0x85ebca6b)
+    h2 = Math.imul(h2 ^ item.id, 0xc2b2ae35)
+    h3 = Math.imul(h3 ^ item.id, 0x165667b1)
+    h1 ^= h1 >>> 15
+    h2 ^= h2 >>> 16
+    h3 ^= h3 >>> 13
+    const followed = item.followed ?? 0
+    h1 = Math.imul(h1 ^ followed, 0xcc9e2d51)
+    h2 = Math.imul(h2 ^ followed, 0x1b873593)
+    h3 = Math.imul(h3 ^ followed, 0x27d4eb2f)
+    h1 ^= h1 >>> 15
+    h2 ^= h2 >>> 16
+    h3 ^= h3 >>> 13
+    // `props` persist and steer the next step (`word` is read during rule
+    // collection) — same-position boards with different props have
+    // different futures, so the ordered list folds in too.
+    h1 = Math.imul(h1 ^ item.props.length, 0x85ebca6b)
+    h2 = Math.imul(h2 ^ item.props.length, 0xc2b2ae35)
+    h3 = Math.imul(h3 ^ item.props.length, 0x165667b1)
+    for (const prop of item.props) {
+      const propId = intern(prop)
+      h1 = Math.imul(h1 ^ propId, 0xcc9e2d51)
+      h2 = Math.imul(h2 ^ propId, 0x1b873593)
+      h3 = Math.imul(h3 ^ propId, 0x27d4eb2f)
+      h1 ^= h1 >>> 15
+      h2 ^= h2 >>> 16
+      h3 ^= h3 >>> 13
+    }
     a = (a + h1) | 0
     b = (b + h2) | 0
     c = (c + h3) | 0
@@ -261,9 +333,14 @@ const scanItems = (state: GameState): ItemScan => {
   return { a, b, c, chillOrTele }
 }
 
-// Item sums + header (+ turn, when the board is turn-seeded) → one
-// bigint Set key.
-const foldKey = (scan: ItemScan, header: number, turn: number): bigint => {
+// Item sums + header (+ turn, when the board is turn-seeded; + the
+// persistent `emptyConverted` cell set when present) → one bigint key.
+const foldKey = (
+  scan: ItemScan,
+  header: number,
+  turn: number,
+  extra = 0,
+): bigint => {
   let a = Math.imul(scan.a ^ header, 0x85ebca6b)
   let b = Math.imul(scan.b ^ header, 0xc2b2ae35)
   let c = Math.imul(scan.c ^ header, 0x165667b1)
@@ -271,6 +348,11 @@ const foldKey = (scan: ItemScan, header: number, turn: number): bigint => {
     a = Math.imul(a ^ turn, 0x27d4eb2f)
     b = Math.imul(b ^ turn, 0x9e3779b1)
     c = Math.imul(c ^ turn, 0xcc9e2d51)
+  }
+  if (extra !== 0) {
+    a = Math.imul(a ^ extra, 0x27d4eb2f)
+    b = Math.imul(b ^ extra, 0x9e3779b1)
+    c = Math.imul(c ^ extra, 0xcc9e2d51)
   }
   a ^= a >>> 13
   b ^= b >>> 16
@@ -280,6 +362,20 @@ const foldKey = (scan: ItemScan, header: number, turn: number): bigint => {
     (BigInt(b >>> 0) << 32n) |
     BigInt(c >>> 0)
   )
+}
+
+// `emptyConverted` survives across turns (official `emptydata.conv`) and
+// gates later `empty is x` spawns — two boards identical in layout but
+// differing in fired cells have different futures, so the sorted set is
+// hashed into the key.
+const hashCellSet = (cells: ReadonlySet<number> | undefined): number => {
+  if (!cells?.size) return 0
+  let hash = 0
+  for (const cell of [...cells].sort((p, q) => p - q)) {
+    hash = Math.imul(hash ^ cell, 0x9e3779b1)
+    hash ^= hash >>> 15
+  }
+  return hash
 }
 
 // Waypoint-goal identity: board contents and status only. `turn` and
@@ -307,6 +403,7 @@ export const stateKey = (state: GameState): bigint => {
     scan,
     header,
     isTurnSeeded(state, scan.chillOrTele) ? state.turn : -1,
+    hashCellSet(state.emptyConverted),
   )
 }
 
@@ -563,20 +660,19 @@ const isStaticBoard = (activity: BoardActivity): boolean =>
   !activity.hasYou && !activity.hasAuto && !activity.hasVirtualRules
 
 // Shared per-node guards for the search drivers: the deadline is sampled
-// every 1024 expansions (Date.now() is too hot to call per node), and
-// `depthFinal` decides whether an over-depth node ends the search (FIFO
-// pops arrive in depth order) or is just skipped.
+// every 1024 expansions (Date.now() is too hot to call per node). A node
+// at the cap is never expanded — its children would sit at maxDepth+1,
+// which a `solved` return must never report. Callers still check the
+// node's own status first, so a win recorded exactly at maxDepth counts.
 const searchGuard = (
   node: SearchNode,
   caps: SolveCaps,
   deadline: number,
   expanded: number,
-  depthFinal: boolean,
 ): SolveResult | 'skip' | undefined => {
   if ((expanded & 1023) === 0 && Date.now() > deadline)
     return { kind: 'cutoff', reason: 'timeout', expanded }
-  if (node.depth > caps.maxDepth)
-    return depthFinal ? { kind: 'cutoff', reason: 'depth', expanded } : 'skip'
+  if (node.depth >= caps.maxDepth) return 'skip'
   return undefined
 }
 
@@ -625,8 +721,9 @@ const expandActions = (
         state: next,
       }
     }
-    // A reached `lose` stays `lose` — dead states only churn keys.
-    if (next.status === 'lose') continue
+    // `lose` is not terminal — autonomous rules or a re-formed `you` can
+    // recover it on a later turn (the Web reducer keeps accepting input
+    // after a loss for the same reason), so dead states stay searchable.
     if (visited.has(key)) continue
     visited.add(key)
     if (visited.size > caps.maxStates)
@@ -671,10 +768,13 @@ const solveBeam = (initial: GameState, caps: SolveCaps): SolveResult => {
   for (let depth = 0; depth <= caps.maxDepth; depth += 1) {
     if (Date.now() > deadline)
       return { kind: 'cutoff', reason: 'timeout', expanded }
+    // The last permitted layer is win-checked but never expanded — its
+    // children would exceed maxDepth.
+    const atCap = depth >= caps.maxDepth
     const nextLayer: SearchNode[] = []
     for (const node of layer) {
       if (node.state.status === 'win') return solvedAt(node, expanded)
-      if (node.state.status === 'lose') continue
+      if (atCap) continue
       expanded += 1
       const activity = boardActivity(node.state)
       if (isStaticBoard(activity)) continue
@@ -692,7 +792,11 @@ const solveBeam = (initial: GameState, caps: SolveCaps): SolveResult => {
       nextLayer.push(...expansion.children)
     }
     if (nextLayer.length === 0)
-      return { kind: 'cutoff', reason: 'exhausted', expanded }
+      return {
+        kind: 'cutoff',
+        reason: atCap ? 'depth' : 'exhausted',
+        expanded,
+      }
     nextLayer.sort((a, b) => a.score - b.score)
     layer = nextLayer.slice(0, width)
   }
@@ -711,18 +815,27 @@ export const solveState = (
   const frontier = createFrontier(strategy)
   frontier.push(rootNode(initial))
   let expanded = 0
+  // Whether any node was skipped for sitting at the depth cap — a drained
+  // frontier is `exhausted` only when the cap never fired; otherwise the
+  // honest outcome is `depth` (deeper states were never explored).
+  let depthSkipped = false
 
   for (;;) {
     const node = frontier.pop()
-    if (!node) return { kind: 'exhausted', expanded }
-    // BFS pops in depth order; the heap does not, so only the FIFO
-    // frontier may treat over-depth as a final cutoff.
-    const guard = searchGuard(node, caps, deadline, expanded, strategy === 'bfs')
-    if (guard === 'skip') continue
-    if (guard) return guard
+    if (!node)
+      return depthSkipped
+        ? { kind: 'cutoff', reason: 'depth', expanded }
+        : { kind: 'exhausted', expanded }
     const state = node.state
+    // The status check precedes the guard so a win recorded exactly at
+    // maxDepth is still reported.
     if (state.status === 'win') return solvedAt(node, expanded)
-    if (state.status === 'lose') continue
+    const guard = searchGuard(node, caps, deadline, expanded)
+    if (guard === 'skip') {
+      depthSkipped = true
+      continue
+    }
+    if (guard) return guard
     expanded += 1
 
     const activity = boardActivity(state)
@@ -762,17 +875,20 @@ export const solveToLayout = (
   const queue: SearchNode[] = [rootNode(from)]
   let head = 0
   let expanded = 0
+  let depthSkipped = false
 
   while (head < queue.length) {
     const node = queue[head]
     head += 1
     if (!node) break
-    const guard = searchGuard(node, caps, deadline, expanded, true)
-    if (guard === 'skip') continue
-    if (guard) return guard
     const state = node.state
     if (state.status === 'win') return solvedAt(node, expanded)
-    if (state.status === 'lose') continue
+    const guard = searchGuard(node, caps, deadline, expanded)
+    if (guard === 'skip') {
+      depthSkipped = true
+      continue
+    }
+    if (guard) return guard
     expanded += 1
 
     const activity = boardActivity(state)
@@ -791,7 +907,9 @@ export const solveToLayout = (
       return expansionResult(expansion, node.depth + 1, expanded)
     queue.push(...expansion.children)
   }
-  return { kind: 'exhausted', expanded }
+  return depthSkipped
+    ? { kind: 'cutoff', reason: 'depth', expanded }
+    : { kind: 'exhausted', expanded }
 }
 
 // ── Macro search ──────────────────────────────────────────────
@@ -956,19 +1074,31 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
     }
   }
 
-  // Flood reachable free space from every you. Endpoints are recorded as
-  // reachable (a walk can end there) but never expanded through.
-  const parent = new Int32Array(cells).fill(-1)
-  const parentDir = new Uint8Array(cells)
+  // Flood reachable free space from every you. A cell alone does not
+  // identify a route's outcome: arrival direction sets the mover's
+  // facing, and path parity feeds turn-sensitive rules (often/seldom),
+  // so nodes key on (cell, entry dir, parity). One slot per source cell
+  // plus 4 dirs × 2 parities = 9 nodes per cell. Endpoints are recorded
+  // as reachable but never expanded through.
+  const SLOTS = 9
+  const nodeId = (cell: number, slot: number): number => cell * SLOTS + slot
+  const nodeCell = (node: number): number => (node / SLOTS) | 0
+  const nodeParity = (node: number): number =>
+    node % SLOTS === 8 ? 0 : (node % SLOTS) & 1
+  const parent = new Int32Array(cells * SLOTS).fill(-1)
+  const parentDir = new Uint8Array(cells * SLOTS)
   const queue: number[] = []
   for (const cell of youCells) {
-    if (parent[cell] === -1) {
-      parent[cell] = cell
-      queue.push(cell)
+    const node = nodeId(cell, 8)
+    if (parent[node] === -1) {
+      parent[node] = node
+      queue.push(node)
     }
   }
   for (let head = 0; head < queue.length; head += 1) {
-    const cell = queue[head] as number
+    const node = queue[head] as number
+    const cell = nodeCell(node)
+    const parity = nodeParity(node)
     const x = cell % width
     const y = (cell / width) | 0
     for (let d = 0; d < MACRO_DIRS.length; d += 1) {
@@ -977,38 +1107,50 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
       const ny = y + dir.dy
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const ncell = ny * width + nx
-      if (flags[ncell] === CELL_BLOCKED || parent[ncell] !== -1) continue
-      parent[ncell] = cell
-      parentDir[ncell] = d
-      if (flags[ncell] === CELL_FREE) queue.push(ncell)
+      const child = nodeId(ncell, d * 2 + (parity ^ 1))
+      if (flags[ncell] === CELL_BLOCKED || parent[child] !== -1) continue
+      parent[child] = node
+      parentDir[child] = d
+      if (flags[ncell] === CELL_FREE) queue.push(child)
     }
   }
+  const visitedNodesAt = (cell: number): number[] => {
+    const nodes: number[] = []
+    for (let slot = 0; slot < SLOTS; slot += 1) {
+      const node = nodeId(cell, slot)
+      if (parent[node] !== -1) nodes.push(node)
+    }
+    return nodes
+  }
 
-  // Lazily evaluated "state after walking to cell c": each cell costs one
+  // Lazily evaluated "state after walking to node n": each node costs one
   // step() past its parent's state, and shared path prefixes are computed
   // once. `changed` accumulates so a macro whose every step was a no-op
   // is detectable without replaying anything.
-  const stateAt: (GameState | undefined)[] = new Array(cells)
-  const changedAt = new Uint8Array(cells)
-  const computing = new Uint8Array(cells)
-  const arrive = (cell: number): GameState => {
-    const cached = stateAt[cell]
+  const stateAt: (GameState | undefined)[] = new Array(cells * SLOTS)
+  const changedAt = new Uint8Array(cells * SLOTS)
+  const computing = new Uint8Array(cells * SLOTS)
+  const arrive = (node: number): GameState => {
+    const cached = stateAt[node]
     if (cached) return cached
-    if (computing[cell]) return state
-    computing[cell] = 1
-    const prev = parent[cell] as number
-    if (prev === -1 || prev === cell) {
-      stateAt[cell] = state
-      changedAt[cell] = 0
+    if (computing[node]) return state
+    computing[node] = 1
+    const prev = parent[node] as number
+    if (prev === -1 || prev === node) {
+      stateAt[node] = state
+      changedAt[node] = 0
     } else {
       const before = arrive(prev)
-      const dir = MACRO_DIRS[parentDir[cell] as number] as (typeof MACRO_DIRS)[number]
+      const dir = MACRO_DIRS[parentDir[node] as number] as (typeof MACRO_DIRS)[number]
       const result = step(before, codeDirection.get(dir.code) ?? null)
-      stateAt[cell] = result.state
-      changedAt[cell] = changedAt[prev] || result.changed ? 1 : 0
+      // The reducer and replay tooling discard unchanged steps — the
+      // recorded inputs would never reproduce `result.state`, so the
+      // pre-step board is what later macros must build on.
+      stateAt[node] = result.changed ? result.state : before
+      changedAt[node] = changedAt[prev] || result.changed ? 1 : 0
     }
-    computing[cell] = 0
-    return stateAt[cell] as GameState
+    computing[node] = 0
+    return stateAt[node] as GameState
   }
 
   const moves: MacroMove[] = []
@@ -1020,9 +1162,9 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
     }
   }
 
-  const pathTo = (cell: number): string => {
+  const pathTo = (node: number): string => {
     let out = ''
-    let cur = cell
+    let cur = node
     for (;;) {
       const prev = parent[cur] as number
       if (prev === -1 || prev === cur) break
@@ -1033,8 +1175,8 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
   }
 
   for (const cell of endpointCells) {
-    if (parent[cell] !== -1) {
-      add(pathTo(cell), arrive(cell), changedAt[cell] === 1)
+    for (const node of visitedNodesAt(cell)) {
+      add(pathTo(node), arrive(node), changedAt[node] === 1)
     }
   }
   // Push: stand on the far side, step toward the unit.
@@ -1050,14 +1192,15 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
         const sy = item.y + sign * dir.dy
         if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue
         const stand = sy * width + sx
-        if (parent[stand] === -1) continue
-        const before = arrive(stand)
-        const pushed = step(before, codeDirection.get(dir.code) ?? null)
-        add(
-          pathTo(stand) + dir.code,
-          pushed.state,
-          changedAt[stand] === 1 || pushed.changed,
-        )
+        for (const node of visitedNodesAt(stand)) {
+          const before = arrive(node)
+          const pushed = step(before, codeDirection.get(dir.code) ?? null)
+          add(
+            pathTo(node) + dir.code,
+            pushed.state,
+            changedAt[node] === 1 || pushed.changed,
+          )
+        }
       }
     }
   }
@@ -1084,19 +1227,25 @@ const solveMacro = (initial: GameState, caps: SolveCaps): SolveResult => {
   const frontier = createFrontier('greedy')
   frontier.push(rootNode(initial))
   let expanded = 0
+  let depthSkipped = false
 
   for (;;) {
     const node = frontier.pop()
-    if (!node) return { kind: 'exhausted', expanded }
-    const guard = searchGuard(node, caps, deadline, expanded, false)
-    if (guard === 'skip') continue
-    if (guard) return guard
+    if (!node)
+      return depthSkipped
+        ? { kind: 'cutoff', reason: 'depth', expanded }
+        : { kind: 'exhausted', expanded }
     const state = node.state
     if (state.status === 'win') {
       const inputs = nodeInputs(node)
       return { kind: 'solved', inputs, depth: inputs.length, expanded, state }
     }
-    if (state.status === 'lose') continue
+    const guard = searchGuard(node, caps, deadline, expanded)
+    if (guard === 'skip') {
+      depthSkipped = true
+      continue
+    }
+    if (guard) return guard
     expanded += 1
 
     const activity = boardActivity(state)
@@ -1120,7 +1269,6 @@ const solveMacro = (initial: GameState, caps: SolveCaps): SolveResult => {
           state: next,
         }
       }
-      if (next.status === 'lose') continue
       const key = stateKey(next)
       if (visited.has(key) || !localKeys.add(key)) continue
       visited.add(key)

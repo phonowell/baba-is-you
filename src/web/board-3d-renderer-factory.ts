@@ -214,6 +214,11 @@ export const createBoard3dRendererFactoryDeps = () => {
       } finally {
         for (const mesh of warmed) mesh.count = 0
         entityGroup.remove(...standIns)
+        // InstancedMesh owns per-mesh instance attributes — removal alone
+        // leaves that GPU allocation until context teardown. Geometry and
+        // materials are shared cache entries and stay untouched.
+        for (const standIn of standIns)
+          if (standIn instanceof InstancedMesh) standIn.dispose()
       }
     },
     viewController,

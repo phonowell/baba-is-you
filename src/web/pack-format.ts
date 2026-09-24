@@ -52,6 +52,87 @@ export const PACK_DYNAMIC_IMPORT_RE =
 export const PACK_STATIC_IMPORT_RE =
   /(?:import|export)\b[^();]*?\bfrom\s*["']\.\/([^"']+)["']|import\s*["']\.\/([^"']+)["']/g
 
+// 词法掩码：字符串/模板/注释内容置空白（保留换行与长度）。正则仍在原文
+// 上匹配（说明符本身是字符串字面量，不能被掩掉），掩码只判定匹配起点
+// 是否落在代码区——`"import("./x.js")"` 这类字面量内的假命中据此剔除。
+// 模板 `${}` 内是真实代码，恢复为 code 态继续扫描。
+// 已知残差：正则字面量不掩码（误判 `/` 为除号会反向吞掉真依赖，风险更高）。
+// 导出是因为 loader 经 toString 注入 scanPackModuleDeps/rewritePackModule,
+// 被引用的同文件函数必须同域可见。
+export const maskPackCodeText = (code: string): string => {
+  const masked = code.split('')
+  const tplBraceDepths: number[] = []
+  let state: 'code' | 'sq' | 'dq' | 'tpl' | 'line' | 'block' = 'code'
+  const mask = (index: number) => {
+    if (masked[index] !== '\n') masked[index] = ' '
+  }
+  for (let i = 0; i < code.length; i += 1) {
+    const c = code[i] ?? ''
+    const next = code[i + 1] ?? ''
+    if (state === 'sq' || state === 'dq' || state === 'tpl') {
+      mask(i)
+      if (c === '\\') {
+        mask(i + 1)
+        i += 1
+        continue
+      }
+      if (state === 'tpl') {
+        if (c === '`') state = 'code'
+        else if (c === '$' && next === '{') {
+          mask(i + 1)
+          i += 1
+          tplBraceDepths.push(0)
+          state = 'code'
+        }
+        continue
+      }
+      const quote = state === 'sq' ? "'" : '"'
+      if (c === quote || c === '\n') state = 'code'
+      continue
+    }
+    if (state === 'line') {
+      if (c === '\n') state = 'code'
+      else mask(i)
+      continue
+    }
+    if (state === 'block') {
+      if (c === '*' && next === '/') {
+        mask(i)
+        mask(i + 1)
+        i += 1
+        state = 'code'
+      } else mask(i)
+      continue
+    }
+    if (c === '/' && next === '/') {
+      mask(i)
+      mask(i + 1)
+      i += 1
+      state = 'line'
+    } else if (c === '/' && next === '*') {
+      mask(i)
+      mask(i + 1)
+      i += 1
+      state = 'block'
+    } else if (c === "'") state = 'sq'
+    else if (c === '"') state = 'dq'
+    else if (c === '`') state = 'tpl'
+    else if (c === '{') {
+      const top = tplBraceDepths[tplBraceDepths.length - 1]
+      if (top !== undefined)
+        tplBraceDepths[tplBraceDepths.length - 1] = top + 1
+    } else if (c === '}') {
+      const top = tplBraceDepths[tplBraceDepths.length - 1]
+      if (top === undefined) continue
+      if (top === 0) {
+        tplBraceDepths.pop()
+        state = 'tpl'
+      } else tplBraceDepths[tplBraceDepths.length - 1] = top - 1
+    }
+  }
+  return masked.join('')
+}
+
 // 把一个 chunk 源码里出现的相对说明符（'./x.js'）按其所在文件位置归一成
 // payload 名（outdir 相对路径）：入口在根、共享 chunk 在 chunks/ 下。
 export const resolvePackDep = (
@@ -78,10 +159,13 @@ export const scanPackModuleDeps = (
 ): { staticDeps: string[]; dynamicDeps: string[] } => {
   const staticDeps: string[] = []
   const dynamicDeps: string[] = []
+  const masked = maskPackCodeText(code)
   for (const match of code.matchAll(PACK_DYNAMIC_IMPORT_RE)) {
+    if (match.index !== undefined && masked[match.index] === ' ') continue
     if (match[1]) dynamicDeps.push(match[1])
   }
   for (const match of code.matchAll(PACK_STATIC_IMPORT_RE)) {
+    if (match.index !== undefined && masked[match.index] === ' ') continue
     const spec = match[1] ?? match[2]
     if (spec) staticDeps.push(spec)
   }
@@ -97,20 +181,39 @@ export const rewritePackModule = (
   importerName: string,
   staticUrl: (depName: string) => string,
 ): string => {
-  const dynamicRewritten = code.replace(
-    PACK_DYNAMIC_IMPORT_RE,
-    (_match, spec: string) =>
-      `__babaPack.import(${JSON.stringify(resolvePackDep(importerName, spec))})`,
-  )
-  return dynamicRewritten.replace(
-    PACK_STATIC_IMPORT_RE,
-    (match, fromSpec?: string, sideSpec?: string) => {
-      const spec = fromSpec ?? sideSpec
-      if (!spec) return match
-      return match.replace(
+  // 原文匹配 + 掩码过滤起点 + 原位 splice：字符串/注释里的 import 字样
+  // 原样保留，真实代码中的说明符照旧重写。
+  const masked = maskPackCodeText(code)
+  const edits: Array<{ start: number; end: number; text: string }> = []
+  for (const match of code.matchAll(PACK_DYNAMIC_IMPORT_RE)) {
+    const spec = match[1]
+    if (!spec || match.index === undefined) continue
+    if (masked[match.index] === ' ') continue
+    edits.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      text: `__babaPack.import(${JSON.stringify(resolvePackDep(importerName, spec))})`,
+    })
+  }
+  for (const match of code.matchAll(PACK_STATIC_IMPORT_RE)) {
+    const spec = match[1] ?? match[2]
+    if (!spec || match.index === undefined) continue
+    if (masked[match.index] === ' ') continue
+    edits.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      text: match[0].replace(
         `./${spec}`,
         staticUrl(resolvePackDep(importerName, spec)),
-      )
-    },
-  )
+      ),
+    })
+  }
+  edits.sort((a, b) => a.start - b.start)
+  let out = ''
+  let last = 0
+  for (const edit of edits) {
+    out += code.slice(last, edit.start) + edit.text
+    last = edit.end
+  }
+  return out + code.slice(last)
 }

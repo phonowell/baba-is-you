@@ -224,17 +224,33 @@ const handleMenuHover = createMenuHoverHandler({
 // The confirmed Solution run: decode the recordings payload on this
 // first request; by the time it resolves the user may have backed out —
 // re-verify the board still shows the same replay before dispatching.
+// The board's GameState object is the visit token: leaving to the menu
+// and re-entering (or restarting) builds a fresh one, so a stale async
+// completion cannot hijack the new visit — the confirm modal swallows
+// input while the load is in flight, so the reference is stable across
+// the window.
 const playReplay = (): void => {
   const name = goldenNameForCurrentBoard()
   if (!name) return
+  const boardAtAsk = appStore.getState().state
+  const stillSameVisit = (): boolean =>
+    appStore.getState().state === boardAtAsk &&
+    goldenNameForCurrentBoard() === name
   void goldenStore
     .loadByName(name)
     .then((golden) => {
-      if (golden && goldenNameForCurrentBoard() === name) {
+      if (!stillSameVisit()) return
+      if (golden) {
         appController.startReplay(golden.name, golden.inputs, golden.level)
+      } else {
+        appController.dispatch({ type: 'replay-load-failed' })
       }
     })
-    .catch(() => undefined)
+    .catch(() => {
+      if (stillSameVisit()) {
+        appController.dispatch({ type: 'replay-load-failed' })
+      }
+    })
 }
 
 const handleRootClick = createRootClickHandler({

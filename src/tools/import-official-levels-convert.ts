@@ -42,13 +42,23 @@ export const convertOneLevel = (
   global: GlobalReference,
   canon: CanonicalObjectTable,
 ): ConvertOneLevelResult => {
-  const firstLayer = layers[0]
-  if (!firstLayer) throw new Error(`No layer found in ${fileName}`)
-  const bounds = croppedBounds(firstLayer.width, firstLayer.height)
-  const { width, height } = bounds
+  if (layers.length === 0) throw new Error(`No layer found in ${fileName}`)
+  // Each layer emits coords relative to its own crop origin — size the
+  // output board to the union so a layer larger than the first doesn't
+  // push its tiles off the board.
+  let width = 0
+  let height = 0
+  for (const layer of layers) {
+    const bounds = croppedBounds(layer.width, layer.height)
+    width = Math.max(width, bounds.width)
+    height = Math.max(height, bounds.height)
+  }
 
   const tileMap = buildLevelTileMap(ld, global, canon)
-  const grouped = new Map<string, Set<string>>()
+  // Coord → multiplicity: stacked same-kind units on separate input
+  // layers share a cell and a statement key — a bare Set would collapse
+  // them and silently change the imported board.
+  const grouped = new Map<string, Map<string, number>>()
   const unknownTiles = new Set<string>()
   let youTextCount = 0
   let winTextCount = 0
@@ -73,8 +83,9 @@ export const convertOneLevel = (
     const dataValue = layer.data?.[index]
     const dir = resolved.isText ? undefined : parseDirection(dataValue)
     const key = toStatementKey(resolved, dir)
-    const coords = grouped.get(key) ?? new Set<string>()
-    coords.add(`${x - bounds.minX},${y - bounds.minY}`)
+    const coords = grouped.get(key) ?? new Map<string, number>()
+    const coordKey = `${x},${y}`
+    coords.set(coordKey, (coords.get(coordKey) ?? 0) + 1)
     grouped.set(key, coords)
   })
 
@@ -92,7 +103,10 @@ export const convertOneLevel = (
   for (const key of keys) {
     const coords = grouped.get(key)
     if (!coords?.size) continue
-    lines.push(`${key} ${Array.from(coords).join(' ')};`)
+    const repeated = [...coords.entries()].flatMap(([coord, count]) =>
+      Array.from({ length: count }, () => coord),
+    )
+    lines.push(`${key} ${repeated.join(' ')};`)
   }
 
   return {

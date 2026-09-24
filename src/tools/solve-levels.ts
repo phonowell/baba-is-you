@@ -87,9 +87,13 @@ const emitGolden = async (
   inputs: string,
   levelIndex?: number,
 ): Promise<void> => {
-  await fs.mkdir(dir, { recursive: true })
+  const target = path.join(dir, `${name}.json`)
+  // Nested names carry the source's subdirectories — build them so the
+  // caller doesn't have to flatten (which would also collide `a/b` with
+  // `a-b`).
+  await fs.mkdir(path.dirname(target), { recursive: true })
   await fs.writeFile(
-    path.join(dir, `${name}.json`),
+    target,
     JSON.stringify(goldenRecord(level, inputs, levelIndex), null, 1),
     'utf8',
   )
@@ -187,6 +191,10 @@ const resolveGoldens = async (
   mod: { k: number; n: number },
 ): Promise<void> => {
   const stride = numArg('waypoint-stride', 10)
+  // Stride is a loop increment over replay states — 0 hangs, a negative
+  // or fractional value never lands on a real waypoint.
+  if (!Number.isInteger(stride) || stride < 1)
+    throw new Error('--waypoint-stride expects a positive integer')
   const segDeadline = numArg('seg-timeout-ms', 8_000)
   const segStates = numArg('seg-max-states', 60_000)
 
@@ -209,6 +217,15 @@ const resolveGoldens = async (
       levelIndex?: number
       levelData?: LevelData
       inputs: string
+    }
+    // A malformed record must not kill the whole sweep mid-run.
+    if (
+      typeof golden.inputs !== 'string' ||
+      (golden.levelData === undefined && typeof golden.level !== 'string')
+    ) {
+      console.log(`${name}: malformed golden — skipped`)
+      tally.failed += 1
+      continue
     }
     const fixtureLevel =
       golden.levelData ??
@@ -389,8 +406,14 @@ const main = async (): Promise<void> => {
   const [modKRaw, modNRaw] = mod ? mod.split('/').map(Number) : [0, 1]
   const modK = modKRaw ?? 0
   const modN = modNRaw ?? 1
-  if (!Number.isInteger(modK) || !Number.isInteger(modN) || modN < 1) {
-    throw new Error('--mod expects k/n')
+  if (
+    !Number.isInteger(modK) ||
+    !Number.isInteger(modN) ||
+    modN < 1 ||
+    modK < 0 ||
+    modK >= modN
+  ) {
+    throw new Error('--mod expects k/n with 0 <= k < n')
   }
   const emitDir = argValue('emit-goldens')
   const improveDir = argValue('improve-goldens')
@@ -423,13 +446,20 @@ const main = async (): Promise<void> => {
         levelData?: LevelData
         inputs: string
       }
+      const name = path.relative(root, file).replace(/\.json$/, '')
+      if (
+        typeof golden.inputs !== 'string' ||
+        (golden.levelData === undefined && typeof golden.level !== 'string')
+      ) {
+        console.log(`${name}: malformed golden — skipped`)
+        continue
+      }
       const level =
         golden.levelData ??
         parseLevel(
           readFileSync(path.join(root, '..', golden.level), 'utf8'),
         )
-      const name = path.relative(root, file).replace(/\.json$/, '')
-      const bound = golden.inputs.length - 1
+      const bound = Math.max(0, golden.inputs.length - 1)
       const result = solveState(
         createInitialState(level, 0),
         { ...caps, maxDepth: bound },
@@ -441,12 +471,7 @@ const main = async (): Promise<void> => {
           `${name}: improved ${golden.inputs.length} -> ${result.depth}`,
         )
         if (emitDir) {
-          await emitGolden(
-            emitDir,
-            name.replaceAll('/', '-'),
-            level,
-            result.inputs,
-          )
+          await emitGolden(emitDir, name, level, result.inputs)
         }
       } else if (result.kind === 'exhausted') {
         optimal += 1
@@ -476,10 +501,25 @@ const main = async (): Promise<void> => {
         levelData?: LevelData
         inputs: string
       }
+      // An indexed golden still has to prove itself: a stale or malformed
+      // recording must not omit an unsolved board from the sweep.
       if (golden.levelIndex !== undefined) {
-        skipIndices.add(golden.levelIndex)
-        continue
+        const board = campaign[golden.levelIndex]?.data
+        if (
+          board &&
+          typeof golden.inputs === 'string' &&
+          replayLevel(board, golden.inputs).finalStatus === 'win'
+        ) {
+          skipIndices.add(golden.levelIndex)
+          continue
+        }
       }
+      // Malformed recordings prove nothing — they can't skip a level.
+      if (
+        typeof golden.inputs !== 'string' ||
+        (golden.levelData === undefined && typeof golden.level !== 'string')
+      )
+        continue
       const fixture =
         golden.levelData ??
         parseLevel(readFileSync(path.join(root, '..', golden.level), 'utf8'))

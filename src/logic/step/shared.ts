@@ -137,8 +137,10 @@ const POSITION_INDEPENDENT_CONDITIONS = new Set([
 export const isLevelConditionPositionFree = (
   condition: NonNullable<Rule['condition']>,
 ): boolean =>
-  'direction' in condition ||
-  POSITION_INDEPENDENT_CONDITIONS.has(condition.kind)
+  condition.kind === 'and'
+    ? condition.conditions.every(isLevelConditionPositionFree)
+    : 'direction' in condition ||
+      POSITION_INDEPENDENT_CONDITIONS.has(condition.kind)
 
 export const resolveLevelPropsGlobal = (
   levelRules: Rule[],
@@ -198,6 +200,31 @@ export const resolveLevelPropsGlobal = (
   return props
 }
 
+// Whether a `level`-subject rule's condition holds for the virtual level
+// entity — the same border-OR evaluation `resolveLevelPropsGlobal` uses:
+// position-free conditions resolve once at the nominal cell, positional
+// ones hold when they match at any border cell.
+export const levelRuleMatches = (
+  rule: Rule,
+  context: RuleMatchContext,
+  width: number,
+  height: number,
+): boolean => {
+  if (!rule.condition) return true
+  const levelItem = { id: -1, name: 'level', x: 0, y: 0, isText: false }
+  if (isLevelConditionPositionFree(rule.condition))
+    return matchesRuleSubject(levelItem, rule, context)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (x !== 0 && y !== 0 && x !== width - 1 && y !== height - 1) continue
+      levelItem.x = x
+      levelItem.y = y
+      if (matchesRuleSubject(levelItem, rule, context)) return true
+    }
+  }
+  return false
+}
+
 // `locked*` blocks any move in that direction — self-propelled or pushed.
 export const LOCKED_PROPS: Record<Direction, Property> = {
   right: 'lockedright',
@@ -249,14 +276,16 @@ export const advanceLevelRoom = (
   // `level is <dir>` rotates the room to face that direction — applied
   // during rule processing, before any scroll this turn. The last
   // matching rule wins, like the official featureindex iteration.
+  // `levelProps` already resolved conditional direction rules at the
+  // nominal cell (and applied `not`-vetoes), so a conditional
+  // `level near rock is right` still turns the room.
   for (const rule of levelRules) {
     if (
-      !rule.condition &&
-      !rule.objectNegated &&
       (rule.object === 'right' ||
         rule.object === 'up' ||
         rule.object === 'left' ||
-        rule.object === 'down')
+        rule.object === 'down') &&
+      levelProps.has(rule.object as Property)
     )
       dir = rule.object as Direction
   }
@@ -354,8 +383,17 @@ export const levelPushPullDelta = (
     )
   )
     return null
-  const still = resolveLevelProps(levelRules, context, 0, 0)
-  if (still.has('still') || still.has('sleep')) return null
+  // `level is still`/`locked<dir>` gate at the CONTACT cell, not at the
+  // nominal (0,0) — a conditional `level near rock is still` holding only
+  // at the touched edge still blocks. `sleep` does NOT gate push/pull:
+  // like the direct `level is you` scroll, the displacement is driven by
+  // a player action, which the official sleep check ignores.
+  const levelBlocksContact = (
+    contact: ReadonlySet<Property>,
+    lockedProp: Property,
+  ): boolean =>
+    contact.has('still') ||
+    contact.has(lockedProp)
 
   const beforeById = new Map<number, Item>()
   for (const item of before) beforeById.set(item.id, item)
@@ -365,16 +403,19 @@ export const levelPushPullDelta = (
   let outY = 0
 
   for (const item of after) {
-    if (!isYouLike(item)) continue
+    const prev = beforeById.get(item.id)
+    // The mover is identified on the PRE-step board — the unit that
+    // attempted the input. A unit that gained `you` later this turn
+    // never pushed; one that lost `you` still did. The blocking props
+    // read the same snapshot for the same reason.
+    if (!prev || !isYouLike(prev)) continue
     if (
-      hasProp(item, 'sleep') ||
-      hasProp(item, 'broken') ||
-      hasProp(item, 'still') ||
-      (lockedProp ? hasProp(item, lockedProp) : false)
+      hasProp(prev, 'sleep') ||
+      hasProp(prev, 'broken') ||
+      hasProp(prev, 'still') ||
+      (lockedProp ? hasProp(prev, lockedProp) : false)
     )
       continue
-    const prev = beforeById.get(item.id)
-    if (!prev) continue
 
     // Push: unmoved unit pressed against the outward edge.
     const pushEdge =
@@ -382,15 +423,18 @@ export const levelPushPullDelta = (
       (dx < 0 && item.x === 0) ||
       (dy > 0 && item.y === height - 1) ||
       (dy < 0 && item.y === 0)
-    if (
-      pushEdge &&
-      item.x === prev.x &&
-      item.y === prev.y
-    ) {
+    if (pushEdge && item.x === prev.x && item.y === prev.y) {
       const contact = resolveLevelProps(levelRules, context, item.x, item.y)
       // A `level is hold`-pinned unit never attempts the move, so it
-      // can't transfer a push to the frame either.
-      if (contact.has('push') && !contact.has('hold')) {
+      // can't transfer a push to the frame either. The unit's latched
+      // float layer must match the room's — a grounded unit can't shove
+      // a floating frame.
+      if (
+        contact.has('push') &&
+        !contact.has('hold') &&
+        !levelBlocksContact(contact, lockedProp) &&
+        hasLatchedFloat(prev) === contact.has('float')
+      ) {
         outX += dx
         outY += dy
       }
@@ -405,12 +449,16 @@ export const levelPushPullDelta = (
         (dx < 0 && prev.x === width - 1) ||
         (dy > 0 && prev.y === 0) ||
         (dy < 0 && prev.y === height - 1))
-    if (
-      pulled &&
-      resolveLevelProps(levelRules, context, prev.x, prev.y).has('pull')
-    ) {
-      outX += dx
-      outY += dy
+    if (pulled) {
+      const contact = resolveLevelProps(levelRules, context, prev.x, prev.y)
+      if (
+        contact.has('pull') &&
+        !levelBlocksContact(contact, lockedProp) &&
+        hasLatchedFloat(prev) === contact.has('float')
+      ) {
+        outX += dx
+        outY += dy
+      }
     }
   }
 
@@ -475,10 +523,23 @@ export const appendHasSpawns = (
   width: number,
   height: number,
   sourceItems: Item[],
+  // Context inputs beyond the `has` subset: `rules` must be the full
+  // active set or a `feeling`/`powered` condition inside a has rule can
+  // never see the property rule it tests; `extras` carries the step's
+  // idle/turn so `idle` and the `often`/`seldom` rolls agree with the
+  // rest of the turn.
+  rules?: Rule[],
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): { items: Item[]; changed: boolean } => {
   if (!hasRules.length || !removedItems.length)
     return { items: survivors, changed: false }
-  const context = createRuleMatchContext(sourceItems, hasRules, width, height)
+  const context = createRuleMatchContext(
+    sourceItems,
+    rules ?? hasRules,
+    width,
+    height,
+    extras,
+  )
 
   let nextId =
     Math.max(

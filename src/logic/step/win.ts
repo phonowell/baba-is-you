@@ -1,5 +1,5 @@
 import { keyForLayer } from '../helpers.js'
-import { matchesRuleObjectWord } from '../rule-match.js'
+import { matchesRuleSubject } from '../rule-match.js'
 
 import {
   hasLatchedFloat,
@@ -79,19 +79,18 @@ export const checkWin = (
       if (rule.objectNegated || rule.subjectNegated) continue
       if (!WIN_LIKE_PROPS.has(rule.object as Property)) continue
       if (rule.subject === 'empty') {
+        // Per-cell props already encode the rule's condition — `empty
+        // on rock is win` only lands on cells that satisfy it.
         if (emptyHas(rule.object)) return true
         continue
       }
       if (rule.subject === 'level') continue // covered above
+      // `matchesRuleSubject` evaluates the rule's own condition per unit
+      // — `baba on rock is win` under `level is you` only wins while a
+      // baba actually stands on rock.
       if (
         items.some(
-          (item) =>
-            floatOk(item) &&
-            matchesRuleObjectWord(
-              item,
-              rule.subject,
-              context.groupMembers,
-            ),
+          (item) => floatOk(item) && matchesRuleSubject(item, rule, context),
         )
       )
         return true

@@ -11,6 +11,12 @@ export type GameViewUpdate = {
   showReferenceDialog: boolean
   showReplayConfirm: boolean
   replay: ReplayProgress | null
+  // A confirmed Solution load that failed or found no recording — the
+  // status line carries the notice so the verb does not look dead.
+  replayLoadFailed: boolean
+  // The outcome card's Next Level verb only exists while a campaign
+  // level actually follows — the last board swaps in Menu instead.
+  hasNextLevel: boolean
   canUndo: boolean
   // Menu-order number for the level plate — the same numeral the grid
   // cell showed, so "level 7" means the same thing in both modes.
@@ -337,6 +343,8 @@ export const createGameView = (options: CreateGameViewOptions): GameView => {
 
   let lastBoardWidth = -1
   let lastBoardHeight = -1
+  let prevReferenceOpen = false
+  let prevConfirmOpen = false
   // Live chips keyed by rule line — elements persist across updates so
   // layout shifts can FLIP-animate instead of remounting the strip.
   let ruleChips: { line: string; el: HTMLElement }[] = []
@@ -374,6 +382,8 @@ export const createGameView = (options: CreateGameViewOptions): GameView => {
         showReferenceDialog,
         showReplayConfirm,
         replay,
+        replayLoadFailed,
+        hasNextLevel,
         canUndo,
         levelMenuNum,
       } = view
@@ -393,21 +403,31 @@ export const createGameView = (options: CreateGameViewOptions): GameView => {
       levelBadgeNumEl.textContent = String(levelMenuNum).padStart(3, '0')
       levelBadgeNameEl.textContent = state.title
 
-      // The line stays empty outside Solution playback — it is the bar's
-      // elastic spacer first and the replay progress readout second.
+      // The line doubles as the replay progress readout and the load
+      // failure notice — otherwise it is just the bar's elastic spacer.
       statusEl.textContent = replay
         ? `SOLUTION ${replay.name} — ${replay.cursor}/${replay.total}`
-        : ''
+        : replayLoadFailed
+          ? 'SOLUTION UNAVAILABLE — TRY AGAIN'
+          : ''
 
       const showOutcome = state.status === 'win' || state.status === 'lose'
       outcomeBackdropEl.toggleAttribute('hidden', !showOutcome)
       if (showOutcome) {
         outcomeCardEl.dataset.status = state.status
         outcomeTitleEl.textContent = outcomeTitleFor(state.status)
-        // 'Next Level' advances the list on a win; 'Menu' exits either way —
-        // the card shows only the applicable verb at a time.
-        outcomeNextBtn.toggleAttribute('hidden', state.status !== 'win')
-        outcomeMapBtn.toggleAttribute('hidden', state.status === 'win')
+        // 'Next Level' advances the list on a win — but only while a
+        // next level exists; on the last board the card falls back to
+        // 'Menu' instead of offering a dead verb. 'Menu' exits either
+        // way — the card shows only the applicable verb at a time.
+        outcomeNextBtn.toggleAttribute(
+          'hidden',
+          state.status !== 'win' || !hasNextLevel,
+        )
+        outcomeMapBtn.toggleAttribute(
+          'hidden',
+          state.status === 'win' && hasNextLevel,
+        )
       }
       referenceButtonEl.setAttribute(
         'aria-expanded',
@@ -419,9 +439,25 @@ export const createGameView = (options: CreateGameViewOptions): GameView => {
         showReplayConfirm ? 'true' : 'false',
       )
       replayConfirmBackdropEl.toggleAttribute('hidden', !showReplayConfirm)
+      // Modal semantics: while a dialog is up, the rest of the board is
+      // inert (no Tab reach, no AT exposure), focus lands on the dialog's
+      // safe action, and closing returns it to the invoking button.
+      const modalOpen = showReferenceDialog || showReplayConfirm
+      for (const el of [bottomStackEl, boardWrap, outcomeBackdropEl]) {
+        el.toggleAttribute('inert', modalOpen)
+      }
+      if (!showReplayConfirm && prevConfirmOpen) replayButtonEl.focus?.()
+      if (!showReferenceDialog && prevReferenceOpen)
+        referenceButtonEl.focus?.()
+      // A destructive confirm focuses its safe verb (Cancel), not Play.
+      if (showReplayConfirm && !prevConfirmOpen)
+        replayConfirmCancelEl.focus?.()
+      if (showReferenceDialog && !prevReferenceOpen) closeButton.focus?.()
+      prevConfirmOpen = showReplayConfirm
+      prevReferenceOpen = showReferenceDialog
       // A modal dialog sits over the board — a parked cursor's tip would
       // linger underneath it otherwise.
-      if (showReferenceDialog || showReplayConfirm) {
+      if (modalOpen) {
         hoverTipEl.setAttribute('hidden', '')
       }
       if (state.width !== lastBoardWidth || state.height !== lastBoardHeight) {

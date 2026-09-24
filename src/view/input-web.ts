@@ -3,6 +3,7 @@ import type { Direction } from '../logic/types.js'
 
 export type BrowserKeyboardEvent = {
   key: string
+  altKey?: boolean
   ctrlKey?: boolean
   metaKey?: boolean
 }
@@ -36,7 +37,9 @@ const moveDirectionFor = (key: string): Direction | undefined => {
 export const mapGameKeyboardEvent = (
   event: BrowserKeyboardEvent,
 ): GameCommand => {
-  if (event.ctrlKey || event.metaKey) return { type: 'noop' }
+  // Alt+Arrow is browser back/forward — swallowing it here would also eat
+  // the preventDefault the window handler runs on handled commands.
+  if (event.altKey || event.ctrlKey || event.metaKey) return { type: 'noop' }
 
   const direction = moveDirectionFor(normalizeKey(event.key))
   if (direction) return { type: 'move', direction }
@@ -68,7 +71,7 @@ export const mapGameKeyboardEvent = (
 export const mapMenuKeyboardEvent = (
   event: BrowserKeyboardEvent,
 ): GameCommand => {
-  if (event.ctrlKey || event.metaKey) return { type: 'noop' }
+  if (event.altKey || event.ctrlKey || event.metaKey) return { type: 'noop' }
 
   const direction = moveDirectionFor(normalizeKey(event.key))
   if (direction) return { type: 'move', direction }

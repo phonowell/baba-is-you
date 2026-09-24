@@ -58,7 +58,10 @@ export const createRootClickHandler = (
     const showReferenceDialog = viewState.isReferenceDialogOpen()
     const showReplayConfirm = viewState.isReplayConfirmOpen()
     const target = event.target
-    if (!(target instanceof HTMLElement)) return
+    // `Element`, not `HTMLElement`: glyph buttons embed inline SVG and a
+    // click lands on the `<svg>`/`<path>` child (SVGElement), which must
+    // still bubble up to the `[data-action]` button.
+    if (!(target instanceof Element)) return
 
     const actionElement = target.closest<HTMLElement>('[data-action]')
     if (actionElement) {
@@ -155,7 +158,7 @@ export const createMenuHoverHandler = (
     lastY = event.clientY
 
     const target = event.target
-    if (!(target instanceof HTMLElement)) return
+    if (!(target instanceof Element)) return
 
     const cell = target.closest<HTMLElement>('.menu-cell[data-level-index]')
     const index = Number(cell?.dataset.levelIndex)

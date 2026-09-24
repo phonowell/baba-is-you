@@ -83,8 +83,14 @@ export const mapGameCommandToAction = (
         ...(state.customLevel ? { level: state.customLevel } : {}),
       }
     case 'next':
-      // A finished board hands control to the next campaign level.
-      if (state.state.status === 'win' && state.levelIndex < state.levelCount - 1)
+      // A finished board hands control to the next campaign level —
+      // nothing follows the last one, and a custom (replay-loaded)
+      // board sits outside the campaign list entirely.
+      if (
+        state.state.status === 'win' &&
+        !state.customLevel &&
+        state.levelIndex < state.levelCount - 1
+      )
         return { type: 'reset-level', index: state.levelIndex + 1 }
       return null
     case 'back':

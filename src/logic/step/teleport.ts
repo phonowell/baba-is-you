@@ -69,8 +69,11 @@ export const applyTeleport = (
     const rng = createRng(seed)
     let moved = false
     const next = items.map((item) => {
-      const x = 1 + rng(0, Math.max(1, width - 2))
-      const y = 1 + rng(0, Math.max(1, height - 2))
+      // Interior pick is offset by 1; boards one cell wide/tall have no
+      // interior, so clamp the result into bounds rather than writing
+      // an out-of-bounds position.
+      const x = Math.min(1 + rng(0, Math.max(1, width - 2)), width - 1)
+      const y = Math.min(1 + rng(0, Math.max(1, height - 2)), height - 1)
       if (item.x === x && item.y === y) return item
       moved = true
       return { ...item, x, y }

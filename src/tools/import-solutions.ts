@@ -96,7 +96,11 @@ const main = async (): Promise<void> => {
     throw new Error('--solutions <dir> or --solutions-json <file> required')
   const emitDir = argValue('emit-goldens')
   const skipDir = argValue('skip-goldens')
-  const only = argValue('only')?.toLowerCase()
+  // Candidate titles are compared through normTitle (alphanumerics only),
+  // so the filter must take the same normalization or "Secret Garden"
+  // could never match its `secretgarden` key.
+  const onlyArg = argValue('only')
+  const only = onlyArg === undefined ? undefined : normTitle(onlyArg)
   const preferBetter = process.argv.includes('--prefer-better')
 
   const campaign: LevelData[] = levels.map((source) => parseLevel(source))
@@ -143,7 +147,16 @@ const main = async (): Promise<void> => {
           inputs?: string
         }
         if (record.levelIndex === undefined) continue
-        const inputs = record.inputs?.length ?? Number.MAX_SAFE_INTEGER
+        const board = campaign[record.levelIndex]
+        // Coverage means the recorded path still beats the bound board —
+        // a stale or malformed record must not block a valid import.
+        if (
+          board === undefined ||
+          typeof record.inputs !== 'string' ||
+          replayLevel(board, record.inputs).finalStatus !== 'win'
+        )
+          continue
+        const inputs = record.inputs.length
         const prior = covered.get(record.levelIndex)
         if (prior === undefined || inputs < prior.inputs)
           covered.set(record.levelIndex, { file, inputs })
@@ -250,6 +263,7 @@ const main = async (): Promise<void> => {
     let bound = -1
     let replaces: { file: string; inputs: number } | undefined
     let closest = ''
+    let closestSteps = -1
     for (const index of pending) {
       const board = campaign[index]
       if (board === undefined) continue
@@ -262,18 +276,23 @@ const main = async (): Promise<void> => {
             ? incumbent
             : undefined
         if (emitDir !== undefined && (incumbent === undefined || replaces)) {
-          // Improvements reuse the incumbent's filename so merging the
-          // emit dir overwrites in place rather than adding a sibling.
-          const name =
+          // Improvements reuse the incumbent's path relative to the
+          // scanned root — subdirectory included — so merging the emit
+          // dir overwrites in place rather than adding a root sibling.
+          const rel =
             replaces !== undefined
-              ? path.basename(replaces.file, '.json')
-              : `${String(index).padStart(3, '0')}-${slugify(entry.title)}`
-          await fs.mkdir(emitDir, { recursive: true })
+              ? path.relative(coverageDir ?? emitDir, replaces.file)
+              : `${String(index).padStart(3, '0')}-${slugify(entry.title)}.json`
+          const outFile = path.join(emitDir, rel)
+          await fs.mkdir(path.dirname(outFile), { recursive: true })
           await fs.writeFile(
-            path.join(emitDir, `${name}.json`),
+            outFile,
             JSON.stringify(goldenRecord(board, inputs, index), null, 1),
             'utf8',
           )
+          // Fresh coverage: a later same-level solution now competes
+          // against this emitted replay, not the stale on-disk incumbent.
+          covered.set(index, { file: outFile, inputs: inputs.length })
         }
         break
       }
@@ -282,7 +301,10 @@ const main = async (): Promise<void> => {
       // condition itself never formed.
       const steps = replay.states.length - 1
       const tag = `${replay.finalStatus}@${steps}/${inputs.length}`
-      if (closest === '' || steps > Number(closest.split('@')[1])) closest = tag
+      if (steps > closestSteps) {
+        closest = tag
+        closestSteps = steps
+      }
     }
     if (bound >= 0) {
       const incumbent = covered.get(bound)

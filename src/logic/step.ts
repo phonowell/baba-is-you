@@ -33,15 +33,31 @@ type StepFrame = {
 }
 
 const itemSignature = (item: Item): string =>
-  `${item.name}@${item.x},${item.y}${item.isText ? '!' : ''}${item.dir ?? ''}(${[...item.props].sort().join('+')})`
+  `${item.id}:${item.name}@${item.x},${item.y}${item.isText ? '!' : ''}` +
+  `${item.dir ?? ''}(${[...item.props].sort().join('+')})` +
+  `${item.originName ?? ''}~${item.prevX ?? ''},${item.prevY ?? ''}` +
+  `#${item.followed ?? ''}`
 
+// Every field that can steer a later turn counts as a semantic change —
+// `followed` locks, `id` identity (a follow lock refers to one) and back
+// anchors are invisible to a name/position comparison but still change
+// futures. `converted`/`spawned`/`teleported`/`floatLatch` are excluded:
+// `clearPerTurnFlags` wipes the first three and `latchTurnStartFloat`
+// resamples the latch before any stage reads them, so the stored values
+// never reach a later step — counting them would flag flag-sweep-only
+// steps as changes and corrupt undo depth.
 const sameItemFields = (a: Item, b: Item): boolean =>
   a === b ||
-  (a.name === b.name &&
+  (a.id === b.id &&
+  a.name === b.name &&
   a.x === b.x &&
   a.y === b.y &&
   a.isText === b.isText &&
   a.dir === b.dir &&
+  a.originName === b.originName &&
+  a.prevX === b.prevX &&
+  a.prevY === b.prevY &&
+  a.followed === b.followed &&
   (a.props === b.props ||
     (a.props.length === b.props.length &&
       a.props.every((prop, index) => prop === b.props[index]))))
@@ -173,7 +189,7 @@ const resolveFrame = (
   items: StepPhaseItems,
   width: number,
   height: number,
-  extras?: { idle?: boolean; turn?: number },
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): StepFrame => {
   const runtime = collectRuleRuntime(items, width, height, extras)
   return {
@@ -230,16 +246,19 @@ const synchronizeStageFrame = (
   if (sync.kind === 'recollect-rules') {
     // The parser only sees text/`word` items — a stage that moved plain
     // units leaves the ruleset identical, so rebind instead of rescanning.
-    // Mirrors `resolveFrame` exactly: no extras on the fresh context.
+    // The fresh contexts keep the step's `idle`/`turn` extras — without
+    // them `idle` reads false and `often`/`seldom` roll on turn 0 for the
+    // rest of the step.
+    const extras = contextExtras(frame.runtime)
     if (sameRuleInputs(items, frame.ruleSourceItems)) {
-      const reboundRuntime = rebindRuntime(items, frame, undefined)
+      const reboundRuntime = rebindRuntime(items, frame, extras)
       return {
         items: applyFrameProperties(items, reboundRuntime),
         runtime: reboundRuntime,
         ruleSourceItems: items,
       }
     }
-    return resolveFrame(items, frame.runtime.width, frame.runtime.height)
+    return resolveFrame(items, frame.runtime.width, frame.runtime.height, extras)
   }
 
   return refreshProperties(items, frame)
@@ -438,10 +457,24 @@ const runStages = (
   // stay inert `playing` instead of flipping to a defeat screen on the
   // first keypress. A reached `lose` stays `lose` — recovery is the undo
   // stack's job, not the step pipeline's.
+  // `empty is you` control exists only in the per-cell prop map — and
+  // the prior board's control must be read from the prior board: the
+  // freshly computed `emptyPropsByCell` reflects post-step occupancy, so
+  // an empty-you turn that ended this step would otherwise be invisible
+  // and the level would stay `playing` instead of losing.
+  const hadYou =
+    state.status === 'lose' ||
+    hasAnyYou(
+      state.items,
+      resolveEmptyPropsByCell(
+        state.rules,
+        state.items,
+        state.width,
+        state.height,
+      ),
+    )
   const didLose =
-    !didWin &&
-    !hasAnyYou(frame.items, emptyPropsByCell) &&
-    (state.status === 'lose' || hasAnyYou(state.items, emptyPropsByCell))
+    !didWin && !hasAnyYou(frame.items, emptyPropsByCell) && hadYou
 
   // `back` bookkeeping needs the position snapshot only when some entity
   // carries the prop or a stale anchor needs clearing — most steps take
@@ -518,6 +551,12 @@ const runStages = (
   const statusChanged =
     (state.status === 'win') !== didWin || (state.status === 'lose') !== didLose
 
+  // `emptyConverted` only grows, so a size shift means a cell was marked
+  // permanently ineligible — a spawn-then-destroyed-in-step sequence can
+  // leave items identical while future `empty is x` firings diverge.
+  const emptyConvertedChanged =
+    ctx.emptyConverted.size !== (state.emptyConverted?.size ?? 0)
+
   // changed follows net state, matching the predecessor engine: a step whose
   // stages mutated then restored the board (e.g. stepping onto a shift belt
   // that pushes straight back) must not count as a processed change — undo
@@ -527,7 +566,8 @@ const runStages = (
     changed:
       !sameItems(state.items, itemsWithMemory) ||
       statusChanged ||
-      roomChanged,
+      roomChanged ||
+      emptyConvertedChanged,
   }
 }
 

@@ -61,6 +61,8 @@ export type RuleInstance = {
 
 const conditionWords = (condition?: RuleCondition): string[] => {
   if (!condition) return []
+  if (condition.kind === 'and')
+    return condition.conditions.flatMap(conditionWords)
   if ('direction' in condition) return ['facing', condition.direction]
   if (!('object' in condition)) return [condition.kind]
   return [condition.kind, condition.object]
@@ -136,6 +138,23 @@ export const collectRuleInstances = (
       const byEnd = spelledByEnd.get(spelled.endKey) ?? []
       byEnd.push(spelled)
       spelledByEnd.set(spelled.endKey, byEnd)
+    }
+  }
+
+  // The letter name each spelled word actually used per covered cell —
+  // stacked siblings that didn't spell it stay unmarked.
+  const spelledLettersAt = new Map<number, Set<string>>()
+  for (const spelled of spelledWords) {
+    const [dx, dy] = RULE_SCAN_DIRS[spelled.dir] ?? [1, 0]
+    const sx = spelled.startKey % width
+    const sy = (spelled.startKey - sx) / width
+    for (let i = 0; i < spelled.span; i += 1) {
+      const letter = spelled.letters[i]
+      if (!letter) continue
+      const key = keyFor(sx + dx * i, sy + dy * i, width)
+      const set = spelledLettersAt.get(key) ?? new Set<string>()
+      set.add(letter)
+      spelledLettersAt.set(key, set)
     }
   }
 
@@ -328,7 +347,10 @@ export const collectRuleInstances = (
           const cells: number[] = []
           for (const key of phraseCells) {
             for (const textItem of textAt.get(key) ?? []) {
-              if (words.has(textItem.name) || isLetterName(textItem.name))
+              if (
+                words.has(textItem.name) ||
+                spelledLettersAt.get(key)?.has(textItem.name)
+              )
                 cells.push(textItem.id)
             }
           }
@@ -464,31 +486,70 @@ export const ruleDedupeKey = (rule: Rule): string =>
     rule.condition,
   )}:${rule.kind}:${rule.objectNegated ? '!' : ''}${rule.object}`
 
+const mimicPairKey = (rule: Rule): string =>
+  `${rule.subjectNegated ? '!' : ''}${rule.subject}:${rule.object}`
+
+// Conjunction of two optional conditions — identical conditions
+// collapse, nested positive `and`s flatten. Expansion-only: text never
+// produces the composite.
+const combineConditions = (
+  first?: RuleCondition,
+  second?: RuleCondition,
+): RuleCondition | undefined => {
+  if (!first) return second
+  if (!second) return first
+  if (stringifyCondition(first) === stringifyCondition(second)) return first
+  const parts = (condition: RuleCondition): RuleCondition[] =>
+    condition.kind === 'and' && !condition.negated
+      ? [...condition.conditions]
+      : [condition]
+  return { kind: 'and', conditions: [...parts(first), ...parts(second)] }
+}
+
+const negateCondition = (condition: RuleCondition): RuleCondition => ({
+  ...condition,
+  negated: !condition.negated,
+})
+
 // `x mimic y` copies every active non-mimic rule whose subject is `y` onto
 // subject `x` (official `featureindex` copy in rules.lua). `x mimic not y`
-// is protection: it blocks copying `y`'s rules onto `x`. Negated-subject
-// rules (`not y is push`) are never copied — the official `trule[1] ==
-// target` check compares base words. Copied rules keep their own
-// condition, or inherit the mimic rule's when they have none.
+// is protection: it blocks copying `y`'s rules onto `x` — officially per
+// unit, so a CONDITIONAL protection (`x on rock mimic not y`) only carves
+// its own condition out of the copy (`and … not on rock`) instead of
+// vetoing every x. Negated-subject rules (`not y is push`) are never
+// copied — the official `trule[1] == target` check compares base words.
+// A copied rule must satisfy BOTH its source's and the mimic rule's
+// conditions — officially the copy is tested against the receiving unit,
+// which has to satisfy the mimic sentence and the source sentence alike.
 export const expandMimicRules = (rules: Rule[]): Rule[] => {
   if (!rules.some((rule) => rule.kind === 'mimic')) return rules
 
-  const protectedPairs = new Set<string>()
+  // (x,y) protection entries — `undefined` marks an unconditional
+  // `x mimic not y`, which vetoes the pair outright.
+  const protections = new Map<string, Array<RuleCondition | undefined>>()
   for (const rule of rules) {
-    if (rule.kind === 'mimic' && rule.objectNegated)
-      protectedPairs.add(`${rule.subjectNegated ? '!' : ''}${rule.subject}:${rule.object}`)
+    if (rule.kind === 'mimic' && rule.objectNegated) {
+      const key = mimicPairKey(rule)
+      const list = protections.get(key) ?? []
+      list.push(rule.condition)
+      protections.set(key, list)
+    }
   }
 
   const seen = new Set<string>(rules.map(ruleDedupeKey))
   const expanded = [...rules]
   for (const mimic of rules) {
     if (mimic.kind !== 'mimic' || mimic.objectNegated) continue
-    if (
-      protectedPairs.has(
-        `${mimic.subjectNegated ? '!' : ''}${mimic.subject}:${mimic.object}`,
-      )
-    )
+    const pairProtections = protections.get(mimicPairKey(mimic))
+    if (pairProtections?.some((condition) => condition === undefined))
       continue
+    // Where no conditional protection holds, the copy is free to fire —
+    // each protection contributes `not <its condition>` to the copy.
+    let carve: RuleCondition | undefined
+    for (const protection of pairProtections ?? [])
+      if (protection !== undefined)
+        carve = combineConditions(carve, negateCondition(protection))
+
     for (const rule of rules) {
       if (rule.kind === 'mimic') continue
       if (
@@ -496,15 +557,17 @@ export const expandMimicRules = (rules: Rule[]): Rule[] => {
         rule.subjectNegated
       )
         continue
+      const condition = combineConditions(
+        combineConditions(rule.condition, mimic.condition),
+        carve,
+      )
       const copied: Rule = {
         subject: mimic.subject,
         ...(mimic.subjectNegated ? { subjectNegated: true } : {}),
         kind: rule.kind,
         object: rule.object,
         ...(rule.objectNegated ? { objectNegated: true } : {}),
-        ...(rule.condition ?? mimic.condition
-          ? { condition: rule.condition ?? mimic.condition }
-          : {}),
+        ...(condition ? { condition } : {}),
       }
       const key = ruleDedupeKey(copied)
       if (seen.has(key)) continue

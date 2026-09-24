@@ -62,7 +62,7 @@ export const parseLevel = (levelText: string): LevelData => {
 
       const x = Number(xRaw)
       const y = Number(yRaw)
-      if (Number.isNaN(x) || Number.isNaN(y)) continue
+      if (!Number.isInteger(x) || !Number.isInteger(y)) continue
 
       items.push({
         id: nextId++,
@@ -77,5 +77,15 @@ export const parseLevel = (levelText: string): LevelData => {
 
   if (!width || !height) throw new Error('Level size is missing')
 
-  return { title, width, height, items }
+  // A coordinate outside the board can't index the cell grids — drop it
+  // here rather than letting malformed source data reach rule scans.
+  return {
+    title,
+    width,
+    height,
+    items: items.filter(
+      (item) =>
+        item.x >= 0 && item.x < width && item.y >= 0 && item.y < height,
+    ),
+  }
 }

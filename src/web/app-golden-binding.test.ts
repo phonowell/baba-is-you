@@ -28,13 +28,14 @@ const campaign = [
   level('BRIDGE', 'Baba 0,0; Is 1,0; You 2,0; baba 0,1; rock 0,2'),
 ]
 
-test('binding matches a golden to the campaign level by normalized title and size', () => {
-  // The recorded fixture drops the '?' the campaign title carries —
-  // matching must still find the level.
-  const recording = golden('g/0-0', level('TWO!', 'Rock 0,0; Is 1,0; You 2,0; rock 0,1; Wall 3,3'))
+test('binding refuses a same-title recording whose layout diverged', () => {
+  // 'TWO!' normalizes to level 1's title+size, but the extra Wall text
+  // makes it a different board — after a level edit a stale recording
+  // must not stay bound and offer a foreign solution.
+  const recording = golden('g/0-0', level('TWO!', 'Rock 0,0; Is 1,0; You 2,0; rock 0,1; Wall 3,2'))
   const binding = bindGoldensToLevels([recording], campaign)
 
-  assert.equal(binding.forLevelIndex(1), recording)
+  assert.equal(binding.forLevelIndex(1), undefined)
   assert.equal(binding.forLevelIndex(0), undefined)
   assert.equal(binding.forLevelIndex(2), undefined)
 })
@@ -72,17 +73,28 @@ test('a level with several recordings keeps the first golden', () => {
   assert.equal(binding.forLevelIndex(0), first)
 })
 
-test('a golden carrying levelIndex wins its slot over an inferred binding', () => {
-  // The inferred binding lands first (unique title 'ONE'); the solver-
-  // emitted pin then claims index 0 outright.
-  const inferred = golden('g/0-0', level('ONE', 'Baba 0,0; Is 1,0; You 2,0; baba 0,1'))
+test('a golden carrying levelIndex wins its slot only while the layout agrees', () => {
+  // The inferred binding lands first (the recorded layout matches level
+  // 0 under a changed title); the solver-emitted pin claims index 0
+  // because its recorded board is still that level's board.
+  const inferred = golden('g/0-0', level('RENAMED', 'Baba 0,0; Is 1,0; You 2,0; baba 0,1'))
   const pinned = {
-    ...golden('g/9-9', level('ZERO', 'keke 0,0')),
+    ...golden('g/9-9', level('ZERO', 'Baba 0,0; Is 1,0; You 2,0; baba 0,1')),
     levelIndex: 0,
   }
   const binding = bindGoldensToLevels([inferred, pinned], campaign)
 
   assert.equal(binding.forLevelIndex(0), pinned)
+
+  // A pin whose recorded layout diverged from the pinned level — the
+  // board was edited after the solver ran — is stale and must not
+  // evict a matching inference.
+  const stalePinned = {
+    ...golden('g/8-8', level('ZERO', 'keke 0,0')),
+    levelIndex: 0,
+  }
+  const binding2 = bindGoldensToLevels([inferred, stalePinned], campaign)
+  assert.equal(binding2.forLevelIndex(0), inferred)
 })
 
 test('forLevel resolves a recorded layout by identity or signature', () => {

@@ -136,12 +136,16 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
       showReferenceDialog,
       showReplayConfirm,
       replay,
+      replayLoadFailed,
+      hasNextLevel,
       canUndo,
     } = snapshot
     const viewUpdate = {
       showReferenceDialog,
       showReplayConfirm,
       replay,
+      replayLoadFailed,
+      hasNextLevel,
       canUndo,
       levelMenuNum: levelMenuNumber(levelIndex),
     }

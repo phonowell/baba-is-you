@@ -1,7 +1,7 @@
 // Shared CLI plumbing for the repo's tsx entry tools and scripts:
 // `--flag value` lookup, a numeric variant, recursive file listing and
 // the direct-run guard that keeps imports side-effect free.
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -18,12 +18,22 @@ export const numArg = (flag: string, fallback: number): number => {
   return value
 }
 
-export const walkFiles = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+// Directory symlinks are followed (the tools this replaced used statSync)
+// but a cyclic link would recurse forever — dedupe on realpaths so a
+// self-referential tree walks once. A dangling link stats as nothing and
+// lands in the file list like any entry.
+export const walkFiles = (dir: string, seen?: Set<string>): string[] => {
+  const visited = seen ?? new Set<string>()
+  let real = dir
+  try {
+    real = realpathSync(dir)
+  } catch {
+    // Unreadable root — list it anyway; the readdirSync below decides.
+  }
+  if (visited.has(real)) return []
+  visited.add(real)
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
-    // Dirent flags don't follow symlinks; the tools this replaced used
-    // statSync, so a symlinked subdir keeps being walked. A dangling
-    // link stats as nothing — it lands in the file list like any entry.
     let isDir = entry.isDirectory()
     if (!isDir && entry.isSymbolicLink()) {
       try {
@@ -32,8 +42,9 @@ export const walkFiles = (dir: string): string[] =>
         isDir = false
       }
     }
-    return isDir ? walkFiles(full) : [full]
+    return isDir ? walkFiles(full, visited) : [full]
   })
+}
 
 // Runs `main` only when the module was invoked directly (not imported by
 // a test or another tool), exiting non-zero on failure.

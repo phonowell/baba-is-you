@@ -336,7 +336,10 @@ export const createBoard3dRendererRuntime = (
       return
     }
     if (!container || !container.isConnected) {
-      if (container && !container.isConnected) container = null
+      // Host vanished without unmount() — run the same teardown so the
+      // sprite timer and ResizeObserver don't keep firing on a detached
+      // element until an explicit unmount or remount.
+      if (container) releaseContainer()
       rafId = 0
       return
     }
@@ -532,6 +535,24 @@ export const createBoard3dRendererRuntime = (
     spriteTimerId = null
   }
 
+  // Detach teardown shared by unmount() and the tick loop's
+  // disconnected-container path: stop the observer and sprite timer so
+  // neither retains or wakes the dropped element.
+  const releaseContainer = (): void => {
+    stopObservingResize?.()
+    stopObservingResize = null
+    resizeObserved = false
+    stopSpriteTimer()
+    if (!container) return
+    container.classList.remove('board-3d')
+    if (container.dataset.clayPreset === 'single') {
+      delete container.dataset.clayPreset
+    }
+    if (renderer.domElement.parentElement === container)
+      renderer.domElement.remove()
+    container = null
+  }
+
   const mount = (nextContainer: HTMLElement): void => {
     if (disposed) return
     if (container && container !== nextContainer) {
@@ -572,25 +593,14 @@ export const createBoard3dRendererRuntime = (
     frameActive = false
     rafId = 0
     needsRender = true
-    stopObservingResize?.()
-    stopObservingResize = null
-    resizeObserved = false
     resizeDirty = true
     shadowDirty = true
-    stopSpriteTimer()
     effects?.clear()
     // A remount re-syncs the same state object only through the idempotent
     // path, so resetting here keeps a stored win/lose ready to replay.
     fxStatus = 'playing'
 
-    if (!container) return
-
-    container.classList.remove('board-3d')
-    if (container.dataset.clayPreset === 'single') {
-      delete container.dataset.clayPreset
-    }
-    if (renderer.domElement.parentElement === container) renderer.domElement.remove()
-    container = null
+    releaseContainer()
     hoverCell = null
     hover?.clear()
   }

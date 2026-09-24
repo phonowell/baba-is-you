@@ -73,6 +73,10 @@ const countConsecutiveNot = (
 
 export const stringifyCondition = (condition?: RuleCondition): string => {
   if (!condition) return ''
+  if (condition.kind === 'and')
+    return `if:and:${condition.negated ? '!' : ''}${condition.conditions
+      .map(stringifyCondition)
+      .join('+')}`
   if (!('object' in condition))
     return `if:${condition.negated ? '!' : ''}${condition.kind}`
   if ('direction' in condition)

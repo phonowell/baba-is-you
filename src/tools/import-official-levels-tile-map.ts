@@ -44,10 +44,15 @@ export const buildLevelTileMap = (
   const descForObject = (objectId: string): TileDescriptor | undefined => {
     const overrideName = ld.tiles.get(`${objectId}_name`)
     if (overrideName) {
-      return normalizeRawName(
-        overrideName,
-        ld.tiles.get(`${objectId}_unittype`) === 'text',
-      )
+      // A name-only override keeps the canonical slot's unittype — a text
+      // slot renamed without `objectNNN_unittype` must not silently turn
+      // into a physical object.
+      const typeOverride = ld.tiles.get(`${objectId}_unittype`)
+      const isText =
+        typeOverride !== undefined
+          ? typeOverride === 'text'
+          : canon.get(objectId)?.unittype === 'text'
+      return normalizeRawName(overrideName, isText)
     }
     const canonical = canon.get(objectId)
     // `default` slots are empty editor palette padding, not real objects —

@@ -116,6 +116,8 @@ export const moveItemsBatch = (
     width,
     height,
     next,
+    runtime.rules,
+    { idle: runtime.context.idle, turn: runtime.context.turn },
   )
 
   return {

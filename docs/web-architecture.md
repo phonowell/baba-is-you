@@ -158,9 +158,13 @@ store plus called on resize (60 ms debounce) and initial mount.
   board is stripped to `{name, inputs, levelSource, levelIndex}` — the
   runtime resolves it back through `campaignLevels[levelIndex]`.
 - `app-golden-binding.ts` (`bindGoldensToLevels`) is the build/test-side
-  ranker: explicit `levelIndex` wins; else unique normalized title, else
-  unique layout signature (name+isText+cell set; facing/dupes collapse).
-  Ambiguous records stay unbound rather than guessing.
+  ranker: the recorded layout signature (name+isText+cell set;
+  facing/dupes collapse) is the ground truth — a unique match binds,
+  duplicate boards disambiguate by unique normalized title, and an
+  explicit solver `levelIndex` pin wins while its recorded layout still
+  matches the pinned level. A bare title match never binds — after a
+  level edit a stale recording stays unbound rather than offering a
+  solution for a different board.
 - `app-goldens.ts` (`createGoldenStore`) is the runtime side:
   `nameForLevelIndex` is a synchronous index lookup; `loadByName`
   fetches+decodes the payload once, then `resolveGolden`s only the

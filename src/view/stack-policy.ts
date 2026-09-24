@@ -1,6 +1,22 @@
 import type { Item } from '../logic/types.js'
 
-const STACK_MOVE_FALL_PROPS = new Set<Item['props'][number]>(['move', 'fall'])
+// Self-moving and gravity variants stack visually alike: `move`/`fall`
+// plus the unprompted (`auto`/`chill`) and directional (`nudge*`/`fall*`)
+// spellings — otherwise equivalent movers swap front/back on the prop
+// name alone.
+const STACK_MOVE_FALL_PROPS = new Set<Item['props'][number]>([
+  'move',
+  'fall',
+  'auto',
+  'chill',
+  'fallup',
+  'fallleft',
+  'fallright',
+  'nudgeup',
+  'nudgedown',
+  'nudgeleft',
+  'nudgeright',
+])
 const STACK_PUSH_PULL_PROPS = new Set<Item['props'][number]>(['push', 'pull'])
 const STACK_OPEN_SHUT_PROPS = new Set<Item['props'][number]>(['open', 'shut'])
 const GROUND_HUG_NAMES = new Set(['tile', 'water', 'lava', 'belt', 'line'])

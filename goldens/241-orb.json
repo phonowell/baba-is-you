@@ -144,12 +144,12 @@
   ]
  },
  "inputs": "rrr",
- "initial": "playing|baba!@8,0(push);baba@left@7,5(you);bonus!@3,0(push);flag!@11,3(push);flag@left@10,5(win);fungus@down@5,2();fungus@down@7,2();fungus@down@9,2();is!@2,0(push);is!@9,0(push);is!@11,4(push);orb!@1,0(push);orb@down@2,2(bonus);pillar@down@2,3();pillar@down@2,4();pillar@down@2,5();win!@11,5(push);you!@10,0(push)",
+ "initial": "playing|t0|baba!@8,0(push)#1;baba@left@7,5(you)#2;bonus!@3,0(push)#3;flag!@11,3(push)#4;flag@left@10,5(win)#5;fungus@down@5,2()#6;fungus@down@7,2()#7;fungus@down@9,2()#8;is!@2,0(push)#9;is!@9,0(push)#10;is!@11,4(push)#11;orb!@1,0(push)#12;orb@down@2,2(bonus)#13;pillar@down@2,3()#14;pillar@down@2,4()#15;pillar@down@2,5()#16;win!@11,5(push)#17;you!@10,0(push)#18",
  "hashes": [
-  "89f9a36ce93adea0",
-  "a7c6db73398b308b",
-  "b2b5e0e96310a669"
+  "85e09103e04781bf",
+  "338cffb80a20cf88",
+  "e7b3e4f76a85abdc"
  ],
- "final": "win|baba!@8,0(push);baba@right@10,5(you);bonus!@3,0(push);flag!@11,3(push);flag@left@10,5(win);fungus@down@5,2();fungus@down@7,2();fungus@down@9,2();is!@2,0(push);is!@9,0(push);is!@11,4(push);orb!@1,0(push);orb@down@2,2(bonus);pillar@down@2,3();pillar@down@2,4();pillar@down@2,5();win!@11,5(push);you!@10,0(push)",
+ "final": "win|t3|baba!@8,0(push)#1;baba@right@10,5(you)#2;bonus!@3,0(push)#3;flag!@11,3(push)#4;flag@left@10,5(win)#5;fungus@down@5,2()#6;fungus@down@7,2()#7;fungus@down@9,2()#8;is!@2,0(push)#9;is!@9,0(push)#10;is!@11,4(push)#11;orb!@1,0(push)#12;orb@down@2,2(bonus)#13;pillar@down@2,3()#14;pillar@down@2,4()#15;pillar@down@2,5()#16;win!@11,5(push)#17;you!@10,0(push)#18",
  "status": "win"
 }

@@ -273,6 +273,8 @@ export const moveItems = (
     width,
     height,
     next,
+    runtime.rules,
+    { idle: runtime.context.idle, turn: runtime.context.turn },
   )
 
   return { items: dropped.items, moved: status.anyMoved || dropped.changed }

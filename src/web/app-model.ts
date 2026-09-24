@@ -35,6 +35,14 @@ export type WebAppSnapshot = {
   // player's progress.
   showReplayConfirm: boolean
   replay: ReplayProgress | null
+  // Set when a confirmed Solution load fails or resolves to nothing —
+  // the status line carries the notice until the next board lifecycle
+  // event or retry clears it.
+  replayLoadFailed: boolean
+  // Whether a `next` command can run — the last campaign level (or a
+  // custom replay board) has none, so the outcome card must not offer a
+  // dead Next Level verb.
+  hasNextLevel: boolean
   // Undo is only a live verb with history behind it — the view disables
   // the button instead of offering a dead press.
   canUndo: boolean
@@ -42,7 +50,7 @@ export type WebAppSnapshot = {
 
 export type WebAppStateData = Omit<
   WebAppSnapshot,
-  'replay' | 'canUndo'
+  'replay' | 'canUndo' | 'hasNextLevel'
 > & {
   history: GameState[]
   lastGameActionMs: number
@@ -60,6 +68,7 @@ export type WebAppAction =
   | { type: 'mark-game-action-handled'; nowMs: number }
   | { type: 'move'; direction: Direction | null }
   | { type: 'open-replay-confirm' }
+  | { type: 'replay-load-failed' }
   | { type: 'replay-step' }
   | { type: 'reset-level'; index: number; level?: LevelData }
   | { type: 'return-to-menu' }
@@ -114,6 +123,7 @@ export const createInitialWebAppState = (
     showReferenceDialog: false,
     showReplayConfirm: false,
     replay: null,
+    replayLoadFailed: false,
     customLevel: null,
     lastGameActionMs: 0,
   }
@@ -135,6 +145,10 @@ export const toWebAppSnapshot = (
         total: stateData.replay.inputs.length,
       }
     : null,
+  replayLoadFailed: stateData.replayLoadFailed,
+  hasNextLevel:
+    stateData.customLevel === null &&
+    stateData.levelIndex < stateData.levelCount - 1,
   canUndo: stateData.history.length > 0,
 })
 
@@ -148,7 +162,8 @@ export const hasViewStateChanged = (
   previous.state !== next.state ||
   previous.showReferenceDialog !== next.showReferenceDialog ||
   previous.showReplayConfirm !== next.showReplayConfirm ||
-  previous.replay !== next.replay
+  previous.replay !== next.replay ||
+  previous.replayLoadFailed !== next.replayLoadFailed
 
 export const reduceWebAppState = (
   stateData: WebAppStateData,
@@ -189,6 +204,14 @@ export const reduceWebAppState = (
         ...stateData,
         showReferenceDialog: false,
         showReplayConfirm: true,
+        // A fresh ask is a retry — drop the last load's failure notice.
+        replayLoadFailed: false,
+      }
+    case 'replay-load-failed':
+      if (stateData.mode !== 'game' || stateData.replay) return stateData
+      return {
+        ...stateData,
+        replayLoadFailed: true,
       }
     case 'close-replay-confirm':
       if (!stateData.showReplayConfirm) return stateData
@@ -228,6 +251,7 @@ export const reduceWebAppState = (
         showReferenceDialog: false,
         showReplayConfirm: false,
         replay: null,
+        replayLoadFailed: false,
         customLevel: null,
       }
     case 'reset-level': {
@@ -245,6 +269,7 @@ export const reduceWebAppState = (
         showReferenceDialog: false,
         showReplayConfirm: false,
         replay: null,
+        replayLoadFailed: false,
         customLevel: custom,
         state: createInitialState(
           custom ?? env.levels[nextIndex] ?? firstLevel,
@@ -261,6 +286,7 @@ export const reduceWebAppState = (
         history: [],
         showReferenceDialog: false,
         showReplayConfirm: false,
+        replayLoadFailed: false,
         customLevel: action.level,
         state: createInitialState(action.level, stateData.levelIndex),
         replay: {

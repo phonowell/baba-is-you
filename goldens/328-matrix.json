@@ -123,18 +123,18 @@
   ]
  },
  "inputs": "ldruruldu",
- "initial": "playing|baba!@3,1(push);baba!@0,3(push);baba@right@1,1(swap+you);defeat!@0,2(push);flag!@2,1(push);flag@right@2,2();is!@0,0(push);is!@2,0(push);is!@3,2(push);is!@1,3(push);not!@1,2(push);push!@3,0(push);swap!@2,3(push);text!@1,0(push);win!@0,1(push);you!@3,3(push)",
+ "initial": "playing|t0|baba!@3,1(push)#1;baba!@0,3(push)#2;baba@right@1,1(swap+you)#3;defeat!@0,2(push)#4;flag!@2,1(push)#5;flag@right@2,2()#6;is!@0,0(push)#7;is!@2,0(push)#8;is!@3,2(push)#9;is!@1,3(push)#10;not!@1,2(push)#11;push!@3,0(push)#12;swap!@2,3(push)#13;text!@1,0(push)#14;win!@0,1(push)#15;you!@3,3(push)#16",
  "hashes": [
-  "f9de623da683e58f",
-  "d54af7e8b38ea176",
-  "146685383de36fe4",
-  "1abf1f67d643bd9f",
-  "9e3bf879dbf5876e",
-  "7ae45051dedfc17f",
-  "7116530fb90cbc22",
-  "383d6a24cbdaadb3",
-  "d629a95d8dabf0f1"
+  "9bd5adbc68871608",
+  "ad3ea2c77fd7a472",
+  "38aa755142cbf16a",
+  "d44d3bb92c2b0065",
+  "60d4305f09858684",
+  "cf885b065851af8c",
+  "e4a0e913c073584b",
+  "d53784f1d3d0fffe",
+  "d5a75ab4758d2064"
  ],
- "final": "win|baba!@3,1(push+win);baba!@0,3(push+win);baba@up@1,1(you);defeat!@0,1(push+win);flag!@1,0(push+win);baba@up@1,2(you);is!@0,0(push+win);is!@2,1(push+win);is!@3,2(push+win);is@up!@1,1(push+win);not!@0,2(push+win);push!@3,0(push+win);swap!@2,3(push+win);text!@2,0(push+win);win!@2,2(push+win);you!@3,3(push+win)",
+ "final": "win|t9|baba!@3,1(push+win)#1;baba!@0,3(push+win)#2;baba@up@1,1(you)#3;defeat!@0,1(push+win)#4;flag!@1,0(push+win)#5;baba@up@1,2(you)#6^flag;is!@0,0(push+win)#7;is!@2,1(push+win)#8;is!@3,2(push+win)#9;is@up!@1,1(push+win)#10;not!@0,2(push+win)#11;push!@3,0(push+win)#12;swap!@2,3(push+win)#13;text!@2,0(push+win)#14;win!@2,2(push+win)#15;you!@3,3(push+win)#16",
  "status": "win"
 }

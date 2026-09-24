@@ -93,6 +93,9 @@ export type SpelledWord = {
   startKey: number
   endKey: number
   span: number
+  // The letter name actually spelled at each covered cell, in run order —
+  // a stacked cell's other letters didn't participate in this word.
+  letters: string[]
 }
 
 const MAX_LETTER_COMBOS = 4096
@@ -125,30 +128,49 @@ export const collectSpelledWords = (
   const result: SpelledWord[] = []
   const seen = new Set<string>()
 
-  const emitWords = (
-    letters: string[],
+  // Enumerate words per (start, end) window over the run's letter
+  // choices: a window's combination count is its own cells' product, so
+  // densely stacked cells elsewhere in the run can't silence a short
+  // unambiguous word — the cap only truncates long ambiguous spans.
+  const emitWindowWords = (
+    letterChoices: string[][],
     cells: number[],
     dir: 0 | 1,
   ): void => {
-    for (let i = 0; i < letters.length; i += 1) {
-      let word = ''
-      for (let j = i; j < letters.length; j += 1) {
-        word += letters[j]
-        if ((word.length >= 2 || noteMode) && isSpellable(word)) {
-          const key = `${dir}:${word}:${cells[i]}`
-          if (!seen.has(key)) {
-            seen.add(key)
-            result.push({
-              word,
-              dir,
-              startKey: cells[i]!,
-              endKey: cells[j]!,
-              span: j - i + 1,
-            })
+    for (let i = 0; i < cells.length; i += 1) {
+      const letters: string[] = []
+      let combos = 1
+      const walk = (j: number): void => {
+        if (j >= cells.length) return
+        const choiceCount = letterChoices[j]?.length ?? 0
+        if (!choiceCount || combos * choiceCount > MAX_LETTER_COMBOS) return
+        combos *= choiceCount
+        for (const letter of letterChoices[j] ?? []) {
+          letters.push(letter)
+          const word = letters.join('')
+          if ((word.length >= 2 || noteMode) && isSpellable(word)) {
+            // Same word over the same span is one scan term; a different
+            // end cell is a distinct span — the parser resumes after the
+            // word's far end, so spans must survive dedupe separately.
+            const key = `${dir}:${word}:${cells[i]}:${cells[j]}`
+            if (!seen.has(key)) {
+              seen.add(key)
+              result.push({
+                word,
+                dir,
+                startKey: cells[i]!,
+                endKey: cells[j]!,
+                span: j - i + 1,
+                letters: [...letters],
+              })
+            }
           }
+          if (spellablePrefixes.has(word) || isSpellable(word)) walk(j + 1)
+          letters.pop()
         }
-        if (!spellablePrefixes.has(word) && !isSpellable(word)) break
+        combos /= choiceCount
       }
+      walk(i)
     }
   }
 
@@ -189,22 +211,7 @@ export const collectSpelledWords = (
       )
         continue
 
-      let combos = 1
-      for (const choices of letterChoices) combos *= choices.length
-      if (combos > MAX_LETTER_COMBOS) continue
-
-      const letters = new Array<string>(cells.length)
-      const walk = (index: number): void => {
-        if (index === cells.length) {
-          emitWords(letters, cells, dir)
-          return
-        }
-        for (const letter of letterChoices[index] ?? []) {
-          letters[index] = letter
-          walk(index + 1)
-        }
-      }
-      walk(0)
+      emitWindowWords(letterChoices, cells, dir)
     }
   }
 

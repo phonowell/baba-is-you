@@ -7,7 +7,6 @@ import type {
 import type { EffectComposer } from 'postprocessing'
 
 import { disposeGroundVisuals } from './board-3d-ground.js'
-import { disposeToonGradientMap } from './board-3d-textures.js'
 
 import type { GroundVisuals } from './board-3d-ground.js'
 import type { EntityNode } from './board-3d-node-types.js'
@@ -62,7 +61,9 @@ export const disposeBoard3dRendererResources = (
   // target and both frame buffers — no manual per-pass release needed.
   composer.dispose()
   skyTexture.dispose()
-  disposeToonGradientMap()
+  // The toon gradient map is a module-wide singleton shared by every
+  // renderer's materials — freeing it here would orphan the texture any
+  // other live renderer still references. Context teardown reclaims it.
   renderer.dispose()
   renderer.domElement.remove()
 

@@ -1,4 +1,7 @@
-import { resolveActiveEmptyProps } from '../empty.js'
+import {
+  emptyConditionHoldsAtAnyCell,
+  resolveActiveEmptyProps,
+} from '../empty.js'
 import { keyFor } from '../helpers.js'
 import {
   matchesRuleObjectWord,
@@ -13,6 +16,7 @@ import {
   hasProp,
   hasYouLikeProp,
   isYouLike,
+  levelRuleMatches,
   resolveLevelPropsGlobal,
   splitByFloatLayer,
 } from './shared.js'
@@ -26,8 +30,14 @@ const applyOpenShut = (
   removed: Set<number>,
   removable: (item: Item) => boolean,
 ): boolean => {
-  const opens = items.filter((item) => hasProp(item, 'open'))
-  const shuts = items.filter((item) => hasProp(item, 'shut'))
+  // Units an earlier sweep already killed can't pair — filter `removed`
+  // here so a dead `open` doesn't take a live `shut` with it.
+  const opens = items.filter(
+    (item) => hasProp(item, 'open') && !removed.has(item.id),
+  )
+  const shuts = items.filter(
+    (item) => hasProp(item, 'shut') && !removed.has(item.id),
+  )
   const pairCount = Math.min(opens.length, shuts.length)
   if (!pairCount) return false
 
@@ -207,8 +217,13 @@ export const applyInteractions = (
       const sourceFloat = hasLatchedFloat(source)
       for (let dy = -dim; dy <= dim; dy += 1) {
         for (let dx = -dim; dx <= dim; dx += 1) {
-          const cell =
-            byCell.get(keyFor(source.x + dx, source.y + dy, width)) ?? []
+          const bx = source.x + dx
+          const by = source.y + dy
+          // Bounds-check BEFORE the linear key — an edge source's
+          // `x + dx` wrapping to the previous/next row would otherwise
+          // blast units that are not actually adjacent.
+          if (bx < 0 || by < 0 || bx >= width || by >= height) continue
+          const cell = byCell.get(keyFor(bx, by, width)) ?? []
           for (const victim of cell) {
             if (victim.id === source.id || !live(victim)) continue
             if (hasLatchedFloat(victim) !== sourceFloat) continue
@@ -374,37 +389,46 @@ export const applyInteractions = (
               !rule.subjectNegated &&
               rule.subject !== 'level' &&
               rule.subject !== 'empty' &&
+              // `matchesRuleSubject` evaluates the rule's condition per
+              // unit — a conditional `x on rock is defeat` only destroys
+              // the room while some x actually satisfies it.
               items.some(
                 (item) =>
                   floatOk(item) &&
-                  matchesRuleObjectWord(
-                    item,
-                    rule.subject,
-                    runtime.context.groupMembers,
-                  ),
+                  matchesRuleSubject(item, rule, ruleContext),
               )
             )
               destroyLevel = true
           }
       }
       // `x eat level` / `empty eat level` / `level eat level` destroy the
-      // room (official `destroylevel`).
+      // room (official `destroylevel`). The rule's condition gates each
+      // branch: per unit for `x`, per empty cell for `empty`, and at the
+      // virtual level entity for `level`.
       for (const rule of eatRules) {
         if (destroyLevel) break
         if (rule.object !== 'level' || rule.objectNegated) continue
-        if (rule.subject === 'level') destroyLevel = true
-        else if (rule.subject === 'empty') {
-          if (runtime.context.byCell.size < width * height)
+        if (rule.subject === 'level') {
+          if (levelRuleMatches(rule, ruleContext, width, height))
+            destroyLevel = true
+        } else if (rule.subject === 'empty') {
+          if (rule.condition) {
+            if (
+              emptyConditionHoldsAtAnyCell(
+                runtime.rules,
+                items,
+                width,
+                height,
+                rule.condition,
+                ruleContext,
+              )
+            )
+              destroyLevel = true
+          } else if (runtime.context.byCell.size < width * height)
             destroyLevel = true
         } else if (
           !rule.subjectNegated &&
-          items.some((item) =>
-            matchesRuleObjectWord(
-              item,
-              rule.subject,
-              runtime.context.groupMembers,
-            ),
-          )
+          items.some((item) => matchesRuleSubject(item, rule, ruleContext))
         )
           destroyLevel = true
       }
@@ -420,7 +444,8 @@ export const applyInteractions = (
       if (levelProps.has('sink') || levelProps.has('boom')) markRemoved(item)
       // `level is you` picks up every `bonus` on the level.
       if (levelYou && hasProp(item, 'bonus')) markRemoved(item)
-      // `level eat x` swallows every matching unsafe unit.
+      // `level eat x` swallows every matching unsafe unit — but only
+      // while the rule's condition holds for the level entity.
       for (const rule of eatRules) {
         if (rule.subject !== 'level' || rule.subjectNegated) continue
         // Officially `level eat all`/`empty` are skipped by the eat
@@ -431,6 +456,7 @@ export const applyInteractions = (
           rule.object === 'all'
         )
           continue
+        if (!levelRuleMatches(rule, ruleContext, width, height)) continue
         const matched = matchesRuleObjectWord(
           item,
           rule.object,
@@ -452,6 +478,8 @@ export const applyInteractions = (
     width,
     height,
     items,
+    runtime.rules,
+    { idle: runtime.context.idle, turn: runtime.context.turn },
   )
 
   return {

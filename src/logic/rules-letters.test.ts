@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { collectRules } from './rules.js'
+import { collectRuleInstances, collectRules } from './rules.js'
 
 import type { LevelItem } from './types.js'
 
@@ -140,6 +140,25 @@ test('a word needs the whole dictionary word: L O V is not a subject', () => {
   ]
 
   assert.deepEqual(toRuleKeys(items, 5, 1), [])
+})
+
+test('a stacked letter that did not spell the word stays unmarked', () => {
+  // `baba is m e` spells `me` through letters 3/4; letter 5 shares the m
+  // cell but was not picked — the rule's `cells` (render highlight) must
+  // name only the letters that spelled the word.
+  const items = [
+    createText(1, 'baba', 0, 0),
+    createText(2, 'is', 1, 0),
+    createText(3, 'm', 2, 0),
+    createText(4, 'e', 3, 0),
+    createText(5, 'x', 2, 0),
+  ]
+
+  const instance = collectRuleInstances(items, 4, 1).find(
+    ({ rule }) => rule.subject === 'baba' && rule.object === 'me',
+  )
+  assert.ok(instance)
+  assert.deepEqual([...instance.cells].sort((a, b) => a - b), [1, 2, 3, 4])
 })
 
 test('overlapping words coexist: N O T spells `not` and `no`', () => {

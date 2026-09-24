@@ -17,14 +17,27 @@ import type { GameState, LevelData } from './types.js'
 // which keeps simulating MOVE/SHIFT after a loss (there is no dead-state
 // input gate in its `step`). The win/lose input gate lives in the caller.
 
+// Snapshot covers every field that can drive a FUTURE turn — the same
+// boundary `sameItems` uses: identity, back anchors, follow locks, the
+// turn counter (often/seldom), the level scroll direction, and the
+// empty-conversion memory. Turn-scoped flags (`converted`/`spawned`/
+// `teleported`/`floatLatch`) are cleared or resampled at the next step
+// entry, so they carry no future signal and stay out.
 export const serializeState = (state: GameState): string => {
   const items = state.items
-    .map(
-      (item) =>
-        `${item.name}${item.dir ? `@${item.dir}` : ''}${item.isText ? '!' : ''}@${item.x},${item.y}(${[...item.props].sort().join('+')})`,
-    )
+    .map((item) => {
+      let out = `${item.name}${item.dir ? `@${item.dir}` : ''}${item.isText ? '!' : ''}@${item.x},${item.y}(${[...item.props].sort().join('+')})#${item.id}`
+      if (item.prevX !== undefined || item.prevY !== undefined)
+        out += `<${item.prevX ?? -1},${item.prevY ?? -1}`
+      if (item.originName !== undefined) out += `^${item.originName}`
+      if (item.followed !== undefined) out += `>${item.followed}`
+      return out
+    })
     .join(';')
-  return `${state.status}|${items}`
+  const emptyConverted = state.emptyConverted?.size
+    ? `|e${[...state.emptyConverted].sort((a, b) => a - b).join(',')}`
+    : ''
+  return `${state.status}|t${state.turn}${state.levelDir ? `|d${state.levelDir}` : ''}${emptyConverted}|${items}`
 }
 
 const hashState = (state: GameState): string =>

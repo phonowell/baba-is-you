@@ -66,17 +66,13 @@ export const forEachDelta = (
 }
 
 // Level identity for golden binding/verification: the item signature is the
-// layout's (text-flagged name, cell) set — facing and duplicated entities
-// collapse, so a renamed or re-exported version of the same board still
-// matches. `layoutSignature` adds board dimensions.
+// layout's (text-flagged name, cell) multiset — facing collapses but
+// duplicated entities stay distinct, so a renamed or re-exported version of
+// the same board still matches while stacked-unit counts differ.
+// `layoutSignature` adds board dimensions.
 export const levelItemSignature = (level: LevelData): string =>
-  [
-    ...new Set(
-      level.items.map(
-        (item) => `${item.isText ? '!' : ''}${item.name}@${item.x},${item.y}`,
-      ),
-    ),
-  ]
+  level.items
+    .map((item) => `${item.isText ? '!' : ''}${item.name}@${item.x},${item.y}`)
     .sort()
     .join(';')
 

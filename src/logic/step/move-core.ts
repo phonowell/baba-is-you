@@ -116,7 +116,9 @@ export const createEatsPredicates = (
     // cell (`x+ox,y+oy`), not the mover's current position.
     const atTarget = { ...mover, x: target.x, y: target.y }
     for (const rule of subjectRuleCandidates(eatRules, mover)) {
-      if (rule.subjectNegated) continue
+      // Negated-subject rules stay in — `matchesRuleSubject` resolves
+      // `not baba eat rock` per mover the way the official subject test
+      // does (any non-baba unit qualifies).
       if (!matchesRuleSubject(atTarget, rule, context)) continue
       const matched = matchesRuleObjectWord(
         target,
@@ -137,7 +139,7 @@ export const createEatsPredicates = (
     if (hasLatchedFloat(mover) !== props.has('float')) return false
     const atCell = { ...mover, x, y }
     for (const rule of subjectRuleCandidates(eatRules, mover)) {
-      if (rule.subjectNegated || rule.objectNegated) continue
+      if (rule.objectNegated) continue
       if (rule.object !== 'empty') continue
       if (matchesRuleSubject(atCell, rule, context)) return true
     }
@@ -443,6 +445,12 @@ export const appendMovementSpawns = (
   width: number,
   height: number,
   sourceItems: Item[],
+  // Full rule set + turn extras for the has-rule condition contexts —
+  // `feeling`/`powered` conditions inside a `has` rule must see the
+  // property rules, and `idle`/`often`/`seldom` must agree with the
+  // rest of the turn.
+  rules?: Rule[],
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): { items: Item[]; changed: boolean } => {
   const spawned = appendHasSpawns(
     survivors,
@@ -451,6 +459,8 @@ export const appendMovementSpawns = (
     width,
     height,
     sourceItems,
+    rules,
+    extras,
   )
   if (!deadEmptyCells.size) return spawned
   const dropped = appendEmptyHasSpawns(
@@ -460,6 +470,8 @@ export const appendMovementSpawns = (
     buckets.isProperty,
     width,
     height,
+    rules,
+    extras,
   )
   return { items: dropped.items, changed: spawned.changed || dropped.changed }
 }

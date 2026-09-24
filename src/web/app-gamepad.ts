@@ -229,14 +229,17 @@ export const createGamepadRuntime = (
     }
 
     const mode = viewState.getMode()
-    const confirmOpen = viewState.isReplayConfirmOpen()
-    const dialogOpen = viewState.isReferenceDialogOpen() || confirmOpen
 
     // Select toggles the controls reference — checked before the dialog
     // gate so it also closes the overlay it opened.
     if (inputs.has('select') && !prevInputs.has('select')) {
       toggleReferenceDialog?.()
     }
+
+    // Sampled AFTER the Select toggle: a same-frame Select+button chord
+    // must not leak game input under the dialog it just opened.
+    const confirmOpen = viewState.isReplayConfirmOpen()
+    const dialogOpen = viewState.isReferenceDialogOpen() || confirmOpen
 
     if (dialogOpen) {
       // B is the cancel convention — Escape's counterpart on a pad.

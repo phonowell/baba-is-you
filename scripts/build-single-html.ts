@@ -8,6 +8,7 @@ import { analyzeMetafile, build, transform } from 'esbuild'
 
 import { levels } from '../src/levels.js'
 import { parseLevel } from '../src/logic/parse-level.js'
+import { replayLevel } from '../src/logic/replay.js'
 import { frameSize } from '../src/web/pixel-sprites/derive.js'
 import { forEachPixel } from '../src/web/pixel-sprites/blit.js'
 import { PIXEL_SPRITES } from '../src/web/pixel-sprites/index.js'
@@ -20,6 +21,7 @@ import {
   PACK_DYNAMIC_IMPORT_RE,
   PACK_STATIC_IMPORT_RE,
   resolvePackDep,
+  maskPackCodeText,
   rewritePackModule,
   scanPackModuleDeps,
 } from '../src/web/pack-format.js'
@@ -63,8 +65,11 @@ const minifyLevelText = (value: string) => {
   if (compactParts.length === 0) return value
   return `${compactParts.join(';')};`
 }
+// Escape-aware template match: `[^`\\]|\\[\s\S]` consumes `\`` pairs so an
+// escaped backtick can't split a literal early and expose a truncated
+// body to the level-text heuristic.
 const minifyInlineLevelTemplates = (value: string) =>
-  value.replace(/`([\s\S]*?)`/g, (rawLiteral, body) => {
+  value.replace(/`((?:[^`\\]|\\[\s\S])*)`/g, (rawLiteral, body) => {
     if (!isLikelyLevelText(body)) return rawLiteral
     return `\`${minifyLevelText(body)}\``
   })
@@ -83,7 +88,7 @@ const isLikelyShader = (value: string) =>
   )
 const minifyInlineShaderTemplates = (value: string) =>
   value.replace(
-    /((?:vertexShader|fragmentShader)\s*:\s*`)([\s\S]*?)(`)/g,
+    /((?:vertexShader|fragmentShader)\s*:\s*`)((?:[^`\\]|\\[\s\S])*)(`)/g,
     (_, prefix, body, suffix) => {
       if (!isLikelyShader(body)) return `${prefix}${body}${suffix}`
       return `${prefix}${minifyGlsl(body)}${suffix}`
@@ -205,9 +210,18 @@ const buildGoldenIndex = (
   const binding = bindGoldensToLevels(goldens, levelData)
   const index: GoldenIndex = {}
   const boundIndicesByName = new Map<string, number[]>()
-  levelData.forEach((_, levelIndex) => {
+  levelData.forEach((level, levelIndex) => {
     const golden = binding.forLevelIndex(levelIndex)
     if (!golden) return
+    // Binding is necessary, not sufficient: only a replay that still wins
+    // on the campaign board may mark the menu cell and power the Replay
+    // button — a stale or losing recording must not ship indexed.
+    if (replayLevel(level, golden.inputs).finalStatus !== 'win') {
+      console.warn(
+        `golden ${golden.name} no longer wins level ${levelIndex} — excluded`,
+      )
+      return
+    }
     index[String(levelIndex)] = golden.name
     const list = boundIndicesByName.get(golden.name) ?? []
     list.push(levelIndex)
@@ -417,6 +431,7 @@ const renderLoader = (): Promise<string> => {
   const createKeystream = ${createKeystream.toString()}
   const applyPackKeystream = ${applyPackKeystream.toString()}
   const resolvePackDep = ${resolvePackDep.toString()}
+  const maskPackCodeText = ${maskPackCodeText.toString()}
   const scanPackModuleDeps = ${scanPackModuleDeps.toString()}
   const rewritePackModule = ${rewritePackModule.toString()}
   const PACK_DYNAMIC_IMPORT_RE = ${PACK_DYNAMIC_IMPORT_RE}

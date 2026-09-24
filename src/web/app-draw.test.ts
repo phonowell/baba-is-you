@@ -164,6 +164,8 @@ test('createDraw mounts 3d board after deferred transition callback builds game 
         showReferenceDialog: false,
         showReplayConfirm: false,
         replay: null,
+        replayLoadFailed: false,
+        hasNextLevel: true,
         canUndo: false,
       }),
       computeCellSize: () => 44,
@@ -237,6 +239,8 @@ test('createDraw repaints the menu preview on both render paths', () => {
     showReferenceDialog: false,
     showReplayConfirm: false,
     replay: null,
+    replayLoadFailed: false,
+    hasNextLevel: true,
     canUndo: false,
   }
 

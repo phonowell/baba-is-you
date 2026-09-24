@@ -208,22 +208,22 @@
   ]
  },
  "inputs": "rruuuuuuldddd",
- "initial": "playing|baba!@0,6(push);baba@right@6,6(you);flag!@7,1(push);flag!@0,7(push);flag@down@8,6(swap+win);grass@left@0,0();grass@left@1,0();grass@left@13,0();grass@left@14,0();grass@left@0,1();grass@left@14,1();grass@left@0,5();grass@left@14,5();grass@left@13,6();grass@left@14,6();grass@left@3,7();grass@left@11,7();grass@left@12,7();grass@left@13,7();grass@left@14,7();is!@7,2(push);is!@1,6(push);is!@1,7(push);swap!@2,7(push);win!@7,3(push);you!@2,6(push)",
+ "initial": "playing|t0|baba!@0,6(push)#1;baba@right@6,6(you)#2;flag!@7,1(push)#3;flag!@0,7(push)#4;flag@down@8,6(swap+win)#5;grass@left@0,0()#6;grass@left@1,0()#7;grass@left@13,0()#8;grass@left@14,0()#9;grass@left@0,1()#10;grass@left@14,1()#11;grass@left@0,5()#12;grass@left@14,5()#13;grass@left@13,6()#14;grass@left@14,6()#15;grass@left@3,7()#16;grass@left@11,7()#17;grass@left@12,7()#18;grass@left@13,7()#19;grass@left@14,7()#20;is!@7,2(push)#21;is!@1,6(push)#22;is!@1,7(push)#23;swap!@2,7(push)#24;win!@7,3(push)#25;you!@2,6(push)#26",
  "hashes": [
-  "72f7ea9ab9a32c0b",
-  "fe9bc58b304a4118",
-  "2e27cd4b1fc20a20",
-  "57ce93c97a4e18b5",
-  "fe0b356b9703209c",
-  "95a047104b3edd6b",
-  "86724f4aec011c5a",
-  "6dc36f66fe5b241f",
-  "b9f381c239cd1f8a",
-  "e8656630a9b09d56",
-  "356065cf77769553",
-  "4165ccafc4e13b5f",
-  "215297efa0ed1415"
+  "ad34eb86fac2d9d4",
+  "ba30a45d1f5d31a1",
+  "ed9c70f29bb687f8",
+  "a9ac779212db3c4f",
+  "c8704d0a82b0931e",
+  "b811526429902daa",
+  "785e6822ad284ca1",
+  "36c3efee07681cbd",
+  "9eb9e8773ab9cc48",
+  "008f154b3ae6bb3a",
+  "94eb2762c3766c4a",
+  "d57c795e24ebf948",
+  "7513a177268bf79b"
  ],
- "final": "win|baba!@0,6(push);baba@down@7,4(you);flag@down!@7,5(push);flag!@0,7(push);flag@down@7,4(swap+win);grass@left@0,0();grass@left@1,0();grass@left@13,0();grass@left@14,0();grass@left@0,1();grass@left@14,1();grass@left@0,5();grass@left@14,5();grass@left@13,6();grass@left@14,6();grass@left@3,7();grass@left@11,7();grass@left@12,7();grass@left@13,7();grass@left@14,7();is@down!@7,6(push);is!@1,6(push);is!@1,7(push);swap!@2,7(push);win@down!@7,7(push);you!@2,6(push)",
+ "final": "win|t13|baba!@0,6(push)#1;baba@down@7,4(you)#2;flag@down!@7,5(push)#3;flag!@0,7(push)#4;flag@down@7,4(swap+win)#5;grass@left@0,0()#6;grass@left@1,0()#7;grass@left@13,0()#8;grass@left@14,0()#9;grass@left@0,1()#10;grass@left@14,1()#11;grass@left@0,5()#12;grass@left@14,5()#13;grass@left@13,6()#14;grass@left@14,6()#15;grass@left@3,7()#16;grass@left@11,7()#17;grass@left@12,7()#18;grass@left@13,7()#19;grass@left@14,7()#20;is@down!@7,6(push)#21;is!@1,6(push)#22;is!@1,7(push)#23;swap!@2,7(push)#24;win@down!@7,7(push)#25;you!@2,6(push)#26",
  "status": "win"
 }

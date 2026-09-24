@@ -59,11 +59,16 @@ test('mapGameKeyboardEvent maps wait, utility, and fallback commands', () => {
   assert.deepEqual(mapGameKeyboardEvent({ key: 'x' }), { type: 'noop' })
 })
 
-test('mapGameKeyboardEvent keeps ctrl/meta guard', () => {
+test('mapGameKeyboardEvent keeps ctrl/meta/alt guard', () => {
   assert.deepEqual(mapGameKeyboardEvent({ key: 'r', ctrlKey: true }), {
     type: 'noop',
   })
   assert.deepEqual(mapGameKeyboardEvent({ key: 'q', metaKey: true }), {
+    type: 'noop',
+  })
+  // Alt+Arrow is browser back/forward — mapping it would let the window
+  // handler preventDefault the navigation.
+  assert.deepEqual(mapGameKeyboardEvent({ key: 'ArrowLeft', altKey: true }), {
     type: 'noop',
   })
 })
@@ -112,11 +117,14 @@ test('mapMenuKeyboardEvent maps selection moves, start, and quit', () => {
   assert.deepEqual(mapMenuKeyboardEvent({ key: 'x' }), { type: 'noop' })
 })
 
-test('mapMenuKeyboardEvent keeps ctrl/meta guard', () => {
+test('mapMenuKeyboardEvent keeps ctrl/meta/alt guard', () => {
   assert.deepEqual(mapMenuKeyboardEvent({ key: ' ', ctrlKey: true }), {
     type: 'noop',
   })
   assert.deepEqual(mapMenuKeyboardEvent({ key: 'q', metaKey: true }), {
+    type: 'noop',
+  })
+  assert.deepEqual(mapMenuKeyboardEvent({ key: 'ArrowRight', altKey: true }), {
     type: 'noop',
   })
 })

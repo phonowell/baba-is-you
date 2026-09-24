@@ -339,8 +339,9 @@ const createCardTexture = (spec: CardSpec, anisotropy: number): CanvasTexture =>
 // luminance steps — the anime cel look. The floor stays high (≈0.66) so
 // shadowed faces remain luminous instead of crushing to black; Genshin's
 // painted shadows are colourful, never dead dark. Shared by every toon
-// material as a lazily-created module singleton; disposeToonGradientMap
-// resets it for renderer teardown/recreate cycles.
+// material as a lazily-created module singleton for the app's lifetime —
+// per-renderer teardown must NOT dispose it: a second live renderer still
+// references the same texture, and WebGL context teardown reclaims it.
 const TOON_GRADIENT_STEPS = [182, 214, 238, 255] as const
 
 let toonGradientMap: DataTexture | null = null
@@ -358,11 +359,6 @@ export const getToonGradientMap = (): DataTexture => {
     toonGradientMap.needsUpdate = true
   }
   return toonGradientMap
-}
-
-export const disposeToonGradientMap = (): void => {
-  toonGradientMap?.dispose()
-  toonGradientMap = null
 }
 
 // Painterly ground mottle: soft colour blotches + fine speckle multiply over

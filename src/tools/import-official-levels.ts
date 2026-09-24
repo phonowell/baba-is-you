@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { layoutSignature } from '../logic/helpers.js'
-import { levelHasWinCondition } from '../logic/level-admission.js'
+import { levelHasWinCondition, levelHasWordTile } from '../logic/level-admission.js'
 import { parseLevel } from '../logic/parse-level.js'
 import { runCliMain, walkFiles } from './cli.js'
 import { createInitialState } from '../logic/state.js'
@@ -23,6 +23,10 @@ import type { LdData } from './import-official-levels-parse.js'
 type InitialCapability = {
   hasYou: boolean
   hasWin: boolean
+  // Letter-aware tile presence: a board whose YOU/WIN words are spelled
+  // from letter units must not read as missing them.
+  hasYouText: boolean
+  hasWinText: boolean
   hasWinCondition: boolean
   signature: string
 }
@@ -61,8 +65,15 @@ const FACING_TEXT_FILTER_THRESHOLD = 5
 export const isMapFile = (ld: LdData): boolean =>
   ld.general.get('leveltype') === '1'
 
+// Level bodies embed in a template literal — source text containing a
+// backtick, backslash, or `${` would break or alter the generated module.
+const escapeTemplateBody = (text: string): string =>
+  text.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${')
+
 const renderLevelsTs = (levels: ConvertedLevel[]): string => {
-  const blocks = levels.map((level) => `  \`\n${level.body}\n\`,`).join('\n')
+  const blocks = levels
+    .map((level) => `  \`\n${escapeTemplateBody(level.body)}\n\`,`)
+    .join('\n')
   return `export const levels = [\n${blocks}\n] as const\n`
 }
 
@@ -109,6 +120,8 @@ const checkInitialCapability = (level: ConvertedLevel): InitialCapability => {
   return {
     hasYou: initialState.items.some((item) => item.props.includes('you')),
     hasWin: initialState.items.some((item) => item.props.includes('win')),
+    hasYouText: levelHasWordTile(parsedLevel, 'you'),
+    hasWinText: levelHasWordTile(parsedLevel, 'win'),
     hasWinCondition: levelHasWinCondition(parsedLevel),
     signature: layoutSignature(parsedLevel),
   }
@@ -242,16 +255,13 @@ export const collectConvertedLevels = (
       global,
       canon,
     )
-    const { hasYou, hasWin, hasWinCondition, signature } =
+    const { hasYou, hasWin, hasYouText, hasWinText, hasWinCondition, signature } =
       checkInitialCapability(level)
     const reasons: ImportFilterReason[] = []
     // Levels that never grant a `you` are official too — ending/interlude
     // rooms the map links into. They stay inert `playing` states, so they
     // are imported like everything else (hasYou is still logged).
-    if (
-      meta.textTiles.youTextCount === 0 &&
-      meta.textTiles.winTextCount === 0
-    )
+    if (!hasYouText && !hasWinText)
       reasons.push('missing-you_text-win_text')
     // A level with no win-condition word can never form `x is win/end/
     // done` — nothing on it can be beaten, so it is not admitted. (Dev

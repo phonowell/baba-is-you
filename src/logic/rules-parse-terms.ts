@@ -153,8 +153,11 @@ export const parseTermChainsWithNext = (
       continue
     }
 
-    const andTerm = findTerm(nextTerms, 'and')
-    if (!andTerm) {
+    // Stacked `and` cards each bridge their own sentence — officially
+    // every conjunction lands its own `addoption` call, and the
+    // multiplicity matters for per-instance rules (`boom`, `shift`).
+    const andTerms = nextTerms.filter((term) => term.word === 'and')
+    if (!andTerms.length) {
       chains.push({
         terms: [
           {
@@ -168,18 +171,32 @@ export const parseTermChainsWithNext = (
       continue
     }
 
-    const rest = parseTermChainsWithNext(
-      readTermsAt,
-      option.next + andTerm.span,
-      isValidWord,
-      depth + 1,
-      maxDepth,
-      allowTrailingNot,
-      stopAtOperatorBoundary,
-    )
+    for (const andTerm of andTerms) {
+      const rest = parseTermChainsWithNext(
+        readTermsAt,
+        option.next + andTerm.span,
+        isValidWord,
+        depth + 1,
+        maxDepth,
+        allowTrailingNot,
+        stopAtOperatorBoundary,
+      )
 
-    if (rest.chains.length) {
-      for (const chain of rest.chains) {
+      if (rest.chains.length) {
+        for (const chain of rest.chains) {
+          chains.push({
+            terms: [
+              {
+                word: option.word,
+                negated: option.negated,
+                sourceIds: option.sourceIds,
+              },
+              ...chain.terms,
+            ],
+            next: chain.next,
+          })
+        }
+      } else {
         chains.push({
           terms: [
             {
@@ -187,25 +204,13 @@ export const parseTermChainsWithNext = (
               negated: option.negated,
               sourceIds: option.sourceIds,
             },
-            ...chain.terms,
           ],
-          next: chain.next,
+          next: option.next,
         })
       }
-    } else {
-      chains.push({
-        terms: [
-          {
-            word: option.word,
-            negated: option.negated,
-            sourceIds: option.sourceIds,
-          },
-        ],
-        next: option.next,
-      })
-    }
 
-    if (rest.cutByBoundary) cutByBoundary = true
+      if (rest.cutByBoundary) cutByBoundary = true
+    }
   }
 
   return { chains, cutByBoundary }

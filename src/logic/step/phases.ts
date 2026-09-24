@@ -92,8 +92,15 @@ export const applyMore = (
       }
       // Official `copy()`→`create()`→`addunit`→`statusblock` re-latches
       // the copy's float from live rules — the source's turn-start latch
-      // doesn't carry over.
+      // doesn't carry over. Neither does any per-unit memory: the fresh
+      // unit holds no follow lock, no back anchor, no tele exhaustion,
+      // and its own name is its birth name for `revert`.
       delete copy.floatLatch
+      delete copy.followed
+      delete copy.prevX
+      delete copy.prevY
+      delete copy.teleported
+      delete copy.originName
       spawned.push(copy)
       const landed = byCell.get(key)
       if (landed) landed.push(copy)

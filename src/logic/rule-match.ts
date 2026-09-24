@@ -14,9 +14,33 @@ import type { Item, LevelItem, Property, Rule } from './types.js'
 
 type MatchItem = LevelItem | Item
 
-// `group`/`group2`/`group3` each collect the subject names carrying that
-// membership prop; the map key is the noun as it appears in rules.
-export type GroupMembers = ReadonlyMap<string, ReadonlySet<string>>
+// `group`/`group2`/`group3` membership, layered like the official
+// featureindex evaluation:
+// - `byName`: unconditional `x is group*` rules — name-level, so units
+//   spawned mid-frame inherit the membership their name carries.
+// - `deniedNames`: unconditional `x is not group*` — name-level for the
+//   same reason.
+// - `granted`/`denied`: per-unit verdicts from CONDITIONAL group rules,
+//   evaluated per item at context build — `x on rock is group` only
+//   lists the x units actually on rock, and `x on rock is not group`
+//   strips membership for those units alone.
+export type GroupMembers = {
+  byName: ReadonlyMap<string, ReadonlySet<string>>
+  denied: ReadonlyMap<number, ReadonlySet<string>>
+  deniedNames: ReadonlyMap<string, ReadonlySet<string>>
+  granted: ReadonlyMap<number, ReadonlySet<string>>
+}
+
+const isGroupMember = (
+  item: MatchItem,
+  word: string,
+  groupMembers: GroupMembers,
+): boolean => {
+  if (groupMembers.granted.get(item.id)?.has(word)) return true
+  if (groupMembers.denied.get(item.id)?.has(word)) return false
+  if (groupMembers.deniedNames.get(word)?.has(item.name)) return false
+  return groupMembers.byName.get(word)?.has(item.name) ?? false
+}
 
 export type RuleMatchContext = {
   byCell: Map<number, MatchItem[]>
@@ -63,7 +87,7 @@ export const matchesRuleObjectWord = (
   if (word === 'empty') return false
   if (word === 'all') return !item.isText
   if (GROUP_NOUNS.has(word))
-    return !item.isText && (groupMembers.get(word)?.has(item.name) ?? false)
+    return !item.isText && isGroupMember(item, word, groupMembers)
   // Only the level-entity pseudo-item reaches this branch — real `level`
   // units already early-returned via isLevelIcon.
   if (word === 'level') return !item.isText && item.name === 'level'
@@ -71,7 +95,11 @@ export const matchesRuleObjectWord = (
   return item.name === word
 }
 
-const resolveGroupMembers = (
+// Unconditional `x is group*` rules give name-level membership — every
+// unit named x, including ones spawned mid-frame. Conditional and
+// negated rules are layered on per unit in `createRuleMatchContext`,
+// which owns the match context they evaluate against.
+const resolveGroupNames = (
   items: MatchItem[],
   rules: Rule[],
 ): Map<string, Set<string>> => {
@@ -107,12 +135,22 @@ const resolveGroupMembers = (
   return members
 }
 
+const addGroupVerdict = (
+  map: Map<number, Set<string>>,
+  id: number,
+  word: string,
+): void => {
+  const set = map.get(id) ?? new Set<string>()
+  set.add(word)
+  map.set(id, set)
+}
+
 export const createRuleMatchContext = (
   items: MatchItem[],
   rules: Rule[],
   width: number,
   height: number,
-  extras?: { idle?: boolean; turn?: number },
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): RuleMatchContext => {
   const byCell = new Map<number, MatchItem[]>()
   for (const item of items) {
@@ -122,9 +160,17 @@ export const createRuleMatchContext = (
     byCell.set(key, list)
   }
 
-  return {
+  const granted = new Map<number, Set<string>>()
+  const denied = new Map<number, Set<string>>()
+  const deniedNames = new Map<string, Set<string>>()
+  const context: RuleMatchContext = {
     byCell,
-    groupMembers: resolveGroupMembers(items, rules),
+    groupMembers: {
+      byName: resolveGroupNames(items, rules),
+      denied,
+      deniedNames,
+      granted,
+    },
     height,
     items,
     poweredStatus: new Map(),
@@ -134,6 +180,41 @@ export const createRuleMatchContext = (
     ...(extras?.idle !== undefined ? { idle: extras.idle } : {}),
     ...(extras?.turn !== undefined ? { turn: extras.turn } : {}),
   }
+
+  // Conditional `x is group*` and every `x is not group*` rule resolve
+  // per unit — officially featureindex tests the condition on each
+  // candidate, so membership can differ between two units of one name.
+  // Name-static denials still go to `deniedNames` so units spawned
+  // mid-frame share the verdict.
+  for (const rule of rules) {
+    if (!isPropertyRule(rule) || !GROUP_NOUNS.has(rule.object)) continue
+    if (rule.objectNegated) {
+      if (
+        !rule.condition &&
+        !rule.subjectNegated &&
+        rule.subject !== 'all' &&
+        !GROUP_NOUNS.has(rule.subject) &&
+        rule.subject !== 'text' &&
+        rule.subject !== 'empty' &&
+        rule.subject !== 'level'
+      ) {
+        const set = deniedNames.get(rule.object) ?? new Set<string>()
+        set.add(rule.subject)
+        deniedNames.set(rule.object, set)
+        continue
+      }
+      for (const item of items)
+        if (matchesRuleSubject(item, rule, context))
+          addGroupVerdict(denied, item.id, rule.object)
+      continue
+    }
+    if (!rule.condition) continue
+    for (const item of items)
+      if (matchesRuleSubject(item, rule, context))
+        addGroupVerdict(granted, item.id, rule.object)
+  }
+
+  return context
 }
 
 const itemHasProp = (item: MatchItem, prop: string): boolean =>
@@ -260,10 +341,15 @@ const matchesWithout = (
   objectNegated: boolean,
   context: RuleMatchContext,
 ): boolean => {
-  if (object === 'empty')
-    return objectNegated
-      ? context.byCell.size === 0
-      : context.byCell.size >= context.width * context.height
+  if (object === 'empty') {
+    if (!objectNegated)
+      return context.byCell.size >= context.width * context.height
+    // `without not empty`: no OTHER occupied cell — the subject's own
+    // occupancy is exempt, the way the generic path drops the subject
+    // from its matcher set. An occupied-cell count can never reach zero
+    // while the subject itself is indexed, so test the units instead.
+    return !context.items.some((candidate) => candidate.id !== item.id)
+  }
   const cacheKey = `${object}:${objectNegated ? '1' : '0'}`
   let matchers = context.withoutMatchers.get(cacheKey)
   if (matchers === undefined) {
@@ -348,6 +434,16 @@ const matchesCondition = (
 ): boolean => {
   const { condition } = rule
   if (!condition) return true
+
+  // Conjunction built by rule expansion (conditional mimic copies and
+  // `mimic not` carving) — every member must hold. Members evaluate in
+  // the same `visited` chain as the parent rule's own test.
+  if (condition.kind === 'and') {
+    const matched = condition.conditions.every((sub) =>
+      matchesCondition(item, { ...rule, condition: sub }, context, visited),
+    )
+    return condition.negated ? !matched : matched
+  }
 
   // `x <cond> not y`: `objectNegated` inverts the object test — `on not
   // skull` needs a non-skull under the unit, `on not empty` needs any
@@ -593,13 +689,16 @@ export const matchesRuleSubject = (
   const subjectNegated = rule.subjectNegated ?? false
 
   let matched = false
-  if (isLevelIcon(item)) matched = false
-  else if (rule.subject === 'text') matched = item.isText
+  // A `level` icon is nameless — `subjectNegated` must not resurrect the
+  // match (official `getmetadata` never lists it, so `not x` cannot
+  // select it either). Bail before the negation flip.
+  if (isLevelIcon(item)) return false
+  if (rule.subject === 'text') matched = item.isText
   else if (rule.subject === 'empty') matched = false
   else if (rule.subject === 'all') matched = !item.isText
   else if (GROUP_NOUNS.has(rule.subject))
     matched =
-      !item.isText && (context.groupMembers.get(rule.subject)?.has(item.name) ?? false)
+      !item.isText && isGroupMember(item, rule.subject, context.groupMembers)
   else if (rule.subject === 'level')
     matched = !item.isText && item.name === 'level'
   else matched = !item.isText && item.name === rule.subject
@@ -614,8 +713,12 @@ export const matchesRuleSubject = (
   if (!rule.condition) return true
   // `testcond` marks the evaluated rule's conds at entry: within one
   // condition chain a rule is tested at most once, which is what makes
-  // powered/feeling re-entry terminate.
+  // powered/feeling re-entry terminate. The mark is removed on the way
+  // out — a rule that failed a nested check must stay available to a
+  // sibling branch, or the shared set contaminates later candidates.
   const visited = visiting ?? new Set<Rule>()
   visited.add(rule)
-  return matchesCondition(item, rule, context, visited)
+  const result = matchesCondition(item, rule, context, visited)
+  visited.delete(rule)
+  return result
 }

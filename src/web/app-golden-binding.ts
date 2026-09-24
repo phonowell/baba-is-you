@@ -51,29 +51,36 @@ export const bindGoldensToLevels = <G extends GoldenWithLevel>(
   const forSignature = new Map<string, G>()
 
   for (const golden of goldens) {
+    const signature = itemSignature(golden.level)
+    const signatureHits = bySignature.get(signature) ?? []
     const titleHits = byTitle.get(titleKey(golden.level)) ?? []
-    const signatureHits = bySignature.get(itemSignature(golden.level)) ?? []
-    // A unique title wins outright; a layout signature breaks title ties
-    // (BRIDGE BUILDING vs BRIDGE BUILDING?) and rescues recordings whose
-    // title changed entirely. Anything still ambiguous stays unbound
-    // rather than pinning the wrong board.
-    const index =
-      titleHits.length === 1
-        ? titleHits[0]
-        : signatureHits.length === 1
-          ? signatureHits[0]
-          : undefined
+    // The recorded layout is the binding's ground truth: a unique
+    // signature match binds outright, and among duplicate boards a
+    // unique title disambiguates. A bare title match must NOT pin the
+    // recording — a level edit leaves the same title+size over a
+    // different board, and binding a stale golden there would offer a
+    // solution for a layout the player isn't playing.
+    let index: number | undefined
+    if (signatureHits.length === 1) {
+      index = signatureHits[0]
+    } else if (signatureHits.length > 1) {
+      const titled = signatureHits.filter((i) => titleHits.includes(i))
+      if (titled.length === 1) index = titled[0]
+    }
     if (index !== undefined && !forIndex.has(index)) {
       forIndex.set(index, golden)
     }
-    const signature = itemSignature(golden.level)
     if (!forSignature.has(signature)) forSignature.set(signature, golden)
   }
 
-  // Solver-emitted goldens carry their campaign index — an explicit pin
-  // wins the slot over any heuristic binding that landed there first.
+  // Solver-emitted goldens carry their campaign index — the pin wins
+  // the slot over any inferred binding, but only while the recorded
+  // layout still matches that level's board; a diverged pin is stale.
   for (const golden of goldens) {
-    if (golden.levelIndex !== undefined && golden.levelIndex < levels.length)
+    if (golden.levelIndex === undefined || golden.levelIndex >= levels.length)
+      continue
+    const pinned = levels[golden.levelIndex]
+    if (pinned && itemSignature(pinned) === itemSignature(golden.level))
       forIndex.set(golden.levelIndex, golden)
   }
 

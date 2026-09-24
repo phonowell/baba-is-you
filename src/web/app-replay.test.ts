@@ -233,3 +233,30 @@ test('replay driver ticks only while playback is armed and cleans up on dispose'
   timer.cb()
   assert.equal(store.getState().replay, null)
 })
+
+test('replay-load-failed flags the status line until a retry or board change', () => {
+  const store = createWebAppStore(env)
+  store.dispatch({ type: 'enter-game', index: 0 })
+
+  // The notice only exists on a live game board — a stray dispatch in
+  // menu mode or mid-playback must not set it.
+  store.dispatch({ type: 'return-to-menu' })
+  store.dispatch({ type: 'replay-load-failed' })
+  assert.equal(store.getState().replayLoadFailed, false)
+
+  store.dispatch({ type: 'enter-game', index: 0 })
+  store.dispatch({ type: 'replay-load-failed' })
+  assert.equal(store.getState().replayLoadFailed, true)
+
+  // A fresh ask is a retry — it clears the notice.
+  store.dispatch({ type: 'open-replay-confirm' })
+  assert.equal(store.getState().replayLoadFailed, false)
+
+  store.dispatch({ type: 'close-replay-confirm' })
+  store.dispatch({ type: 'replay-load-failed' })
+  assert.equal(store.getState().replayLoadFailed, true)
+
+  // Leaving the board lifecycle drops the notice with the visit.
+  store.dispatch({ type: 'return-to-menu' })
+  assert.equal(store.getState().replayLoadFailed, false)
+})

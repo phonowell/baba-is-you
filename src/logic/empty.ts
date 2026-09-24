@@ -8,14 +8,18 @@ import {
   NEIGHBOR_DELTAS,
   ORTHOGONAL_DELTAS,
 } from './helpers.js'
-import { createRuleMatchContext, matchesRuleObjectWord } from './rule-match.js'
+import {
+  createRuleMatchContext,
+  matchesRuleObjectWord,
+  matchesRuleSubject,
+} from './rule-match.js'
 
 import type { GroupMembers, RuleMatchContext } from './rule-match.js'
 
 import type { Item } from './game-types.js'
 import type { Direction, Property, Rule, RuleCondition } from './types.js'
 
-type EmptyMatchItem = {
+export type EmptyMatchItem = {
   id: number
   name: string
   x: number
@@ -24,7 +28,7 @@ type EmptyMatchItem = {
   dir?: Direction
 }
 
-type EmptyMatchContext = {
+export type EmptyMatchContext = {
   byCell: Map<number, EmptyMatchItem[]>
   groupMembers: GroupMembers
   height: number
@@ -35,6 +39,10 @@ type EmptyMatchContext = {
   // `without` matcher set is the same scan either way (the empty branch
   // reads the positive-match set under the `:0` key).
   withoutMatchers: Map<string, ReadonlySet<number>>
+  // The unit-side context this empty view was adapted from — `powered*`
+  // conditions and `without` verdicts are board-global reads that must
+  // see the full rule set and unit props, not just the empty subset.
+  unitContext: RuleMatchContext
 }
 
 const itemsAt = (
@@ -53,11 +61,14 @@ const matchesObjectAtCell = (
   x: number,
   y: number,
   object: string,
+  objectNegated: boolean,
 ): boolean => {
   const cellItems = itemsAt(context, x, y)
-  if (object === 'empty') return cellItems.length === 0
-  return cellItems.some((item) =>
-    matchesRuleObjectWord(item, object, context.groupMembers),
+  if (object === 'empty') return (cellItems.length === 0) !== objectNegated
+  return cellItems.some(
+    (item) =>
+      matchesRuleObjectWord(item, object, context.groupMembers) !==
+      objectNegated,
   )
 }
 
@@ -66,20 +77,53 @@ const scanEmptyLine = (
   x: number,
   y: number,
   object: string,
+  objectNegated: boolean,
   dx: number,
   dy: number,
 ): boolean => {
   let nx = x + dx
   let ny = y + dy
   while (nx >= 0 && ny >= 0 && nx < context.width && ny < context.height) {
-    if (matchesObjectAtCell(context, nx, ny, object)) return true
+    if (matchesObjectAtCell(context, nx, ny, object, objectNegated))
+      return true
     nx += dx
     ny += dy
   }
   return false
 }
 
-const matchesEmptyCondition = (
+// `powered*` is a board-global verdict — whether some unit satisfies an
+// `x is power*` rule — evaluated against the unit-side context so the
+// empty pseudo-unit sees the same powered status as real units.
+const EMPTY_POWERED_PROPS: Record<string, string> = {
+  powered: 'power',
+  powered2: 'power2',
+  powered3: 'power3',
+}
+
+const matchesEmptyPowered = (
+  context: EmptyMatchContext,
+  kind: string,
+): boolean => {
+  const prop = EMPTY_POWERED_PROPS[kind]
+  if (prop === undefined) return false
+  const cached = context.unitContext.poweredStatus.get(prop)
+  if (cached !== undefined) return cached
+  const matched = context.unitContext.rules.some(
+    (candidate) =>
+      candidate.kind === 'is-property' &&
+      candidate.object === prop &&
+      !candidate.objectNegated &&
+      !candidate.subjectNegated &&
+      context.unitContext.items.some((unit) =>
+        matchesRuleSubject(unit, candidate, context.unitContext),
+      ),
+  )
+  context.unitContext.poweredStatus.set(prop, matched)
+  return matched
+}
+
+export const matchesEmptyCondition = (
   context: EmptyMatchContext,
   x: number,
   y: number,
@@ -87,10 +131,21 @@ const matchesEmptyCondition = (
 ): boolean => {
   if (!condition) return true
 
+  // Conjunction built by rule expansion — every member must hold at
+  // this cell.
+  if (condition.kind === 'and') {
+    const matched = condition.conditions.every((sub) =>
+      matchesEmptyCondition(context, x, y, sub),
+    )
+    return condition.negated ? !matched : matched
+  }
+
   // Parameterless conditions on EMPTY cells: `idle`/`often`/`seldom`
-  // behave exactly as for units (global input flag, deterministic roll);
-  // `powered*` needs unit props, which empty cells never carry. `facing`
-  // with a direction and `lonely` keep their dedicated branches below.
+  // behave exactly as for units (global input flag, deterministic roll).
+  // `powered*` is a board-global verdict evaluated against the unit-side
+  // context — an empty cell carries no props but must still see a live
+  // `x is power*` rule. `facing` with a direction and `lonely` keep
+  // their dedicated branches below.
   if (
     !('object' in condition) &&
     !('direction' in condition) &&
@@ -112,9 +167,16 @@ const matchesEmptyCondition = (
       hash = fnvChar(hash, 58)
       hash = fnvText(hash, condition.kind)
       matched = (hash >>> 0) % sides < hits
+    } else {
+      matched = matchesEmptyPowered(context, condition.kind)
     }
     return condition.negated ? !matched : matched
   }
+
+  // `empty <cond> not x`: like the unit-side matcher, `objectNegated`
+  // inverts the object test while `negated` inverts the whole condition.
+  const objectNegated =
+    'object' in condition && (condition.objectNegated ?? false)
 
   if (condition.kind === 'lonely') {
     const lonely = itemsAt(context, x, y).length === 0
@@ -123,7 +185,13 @@ const matchesEmptyCondition = (
   }
 
   if (condition.kind === 'on') {
-    const matched = matchesObjectAtCell(context, x, y, condition.object)
+    const matched = matchesObjectAtCell(
+      context,
+      x,
+      y,
+      condition.object,
+      objectNegated,
+    )
     return condition.negated ? !matched : matched
   }
 
@@ -131,7 +199,7 @@ const matchesEmptyCondition = (
     let matched = false
     forEachDelta(context, x, y, ORTHOGONAL_DELTAS, (nx, ny) => {
       if (matched) return
-      if (matchesObjectAtCell(context, nx, ny, condition.object))
+      if (matchesObjectAtCell(context, nx, ny, condition.object, objectNegated))
         matched = true
     })
     return condition.negated ? !matched : matched
@@ -141,7 +209,7 @@ const matchesEmptyCondition = (
     let matched = false
     forEachDelta(context, x, y, NEIGHBOR_DELTAS, (nx, ny) => {
       if (matched) return
-      if (matchesObjectAtCell(context, nx, ny, condition.object))
+      if (matchesObjectAtCell(context, nx, ny, condition.object, objectNegated))
         matched = true
     })
     return condition.negated ? !matched : matched
@@ -149,25 +217,43 @@ const matchesEmptyCondition = (
 
   if (condition.kind === 'above' || condition.kind === 'below') {
     const dy = condition.kind === 'above' ? 1 : -1
-    const matched = scanEmptyLine(context, x, y, condition.object, 0, dy)
+    const matched = scanEmptyLine(
+      context,
+      x,
+      y,
+      condition.object,
+      objectNegated,
+      0,
+      dy,
+    )
     return condition.negated ? !matched : matched
   }
 
   if (condition.kind === 'besideleft' || condition.kind === 'besideright') {
     const dx = condition.kind === 'besideleft' ? 1 : -1
-    const matched = scanEmptyLine(context, x, y, condition.object, dx, 0)
+    const matched = scanEmptyLine(
+      context,
+      x,
+      y,
+      condition.object,
+      objectNegated,
+      dx,
+      0,
+    )
     return condition.negated ? !matched : matched
   }
 
   if (condition.kind === 'without') {
     let matched = false
     if (condition.object === 'empty') {
-      matched = context.byCell.size >= context.width * context.height
+      matched = objectNegated
+        ? context.byCell.size === 0
+        : context.byCell.size >= context.width * context.height
     } else {
-      // Same matcher set the unit-side `without` memoizes — empty cells
-      // ask "does any unit match" (the negated-object quirk below is
-      // preserved: objectNegated is not part of the object test here).
-      let matchers = context.withoutMatchers.get(`${condition.object}:0`)
+      // Same matcher set the unit-side `without` memoizes — the negated
+      // object test is part of the cache key, mirroring the unit branch.
+      const cacheKey = `${condition.object}:${objectNegated ? '1' : '0'}`
+      let matchers = context.withoutMatchers.get(cacheKey)
       if (matchers === undefined) {
         const collected = new Set<number>()
         for (const list of context.byCell.values())
@@ -177,11 +263,11 @@ const matchesEmptyCondition = (
                 item,
                 condition.object,
                 context.groupMembers,
-              )
+              ) !== objectNegated
             )
               collected.add(item.id)
         matchers = collected
-        context.withoutMatchers.set(`${condition.object}:0`, matchers)
+        context.withoutMatchers.set(cacheKey, matchers)
       }
       matched = matchers.size === 0
     }
@@ -194,7 +280,13 @@ const matchesEmptyCondition = (
       for (const item of itemsAt(context, nx, ny)) {
         const [cdx, cdy] = MOVE_DELTAS[item.dir ?? 'right']
         if (cdx === -dx && cdy === -dy)
-          if (matchesRuleObjectWord(item, condition.object, context.groupMembers))
+          if (
+            matchesRuleObjectWord(
+              item,
+              condition.object,
+              context.groupMembers,
+            ) !== objectNegated
+          )
             matched = true
       }
     })
@@ -219,7 +311,11 @@ const matchesEmptyCondition = (
         )
         for (const item of visible) {
           if (
-            matchesRuleObjectWord(item, condition.object, context.groupMembers)
+            matchesRuleObjectWord(
+              item,
+              condition.object,
+              context.groupMembers,
+            ) !== objectNegated
           )
             matched = true
         }
@@ -251,13 +347,20 @@ const matchesEmptyCondition = (
   if (nx < 0 || ny < 0 || nx >= context.width || ny >= context.height)
     return condition.negated ?? false
 
-  const matched = matchesObjectAtCell(context, nx, ny, condition.object)
+  const matched = matchesObjectAtCell(
+    context,
+    nx,
+    ny,
+    condition.object,
+    objectNegated,
+  )
   return condition.negated ? !matched : matched
 }
 
 // Adapts a unit-side match context to the empty-cell view: same board
-// index, same group/without caches — only the item shape narrows.
-const toEmptyMatchContext = (
+// index, same group/without/powered caches — only the item shape
+// narrows.
+export const toEmptyMatchContext = (
   context: RuleMatchContext,
   width: number,
   height: number,
@@ -265,6 +368,7 @@ const toEmptyMatchContext = (
   byCell: context.byCell as Map<number, EmptyMatchItem[]>,
   groupMembers: context.groupMembers,
   height,
+  unitContext: context,
   width,
   withoutMatchers: context.withoutMatchers,
   ...(context.idle !== undefined ? { idle: context.idle } : {}),
@@ -276,7 +380,7 @@ export const createEmptyMatchContext = (
   rules: Rule[],
   width: number,
   height: number,
-  extras?: { idle?: boolean; turn?: number },
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): EmptyMatchContext =>
   toEmptyMatchContext(
     createRuleMatchContext(items, rules, width, height, extras),
@@ -327,6 +431,29 @@ export const resolveEmptyNegatedObjectsAt = (
   kind: Rule['kind'],
 ): Set<string> =>
   collectEmptyRuleTargetsAt(rules, context, x, y, kind).no
+
+// Whether `condition` holds at any empty pseudo-unit cell — global
+// `empty <cond> eat level`-style verdicts evaluate the condition per
+// cell, the way the official empty unit list would.
+export const emptyConditionHoldsAtAnyCell = (
+  rules: Rule[],
+  items: EmptyMatchItem[],
+  width: number,
+  height: number,
+  condition: RuleCondition,
+  context?: RuleMatchContext,
+): boolean => {
+  const emptyContext = context
+    ? toEmptyMatchContext(context, width, height)
+    : createEmptyMatchContext(items, rules, width, height)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (itemsAt(emptyContext, x, y).length) continue
+      if (matchesEmptyCondition(emptyContext, x, y, condition)) return true
+    }
+  }
+  return false
+}
 
 const hasAnyEmptyCell = (
   items: Array<{ x: number; y: number }>,
@@ -486,13 +613,25 @@ export const appendEmptyHasSpawns = (
   dirRules: Rule[],
   width: number,
   height: number,
+  // Context inputs beyond the has/dir subset: `rules` must be the full
+  // active set so `powered`/`feeling`-style conditions inside a has rule
+  // resolve, and `extras` carries the step's idle/turn so `idle` and the
+  // `often`/`seldom` rolls agree with the rest of the turn.
+  rules?: Rule[],
+  extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): { items: Item[]; changed: boolean } => {
   const emptyHas = hasRules.filter(
     (rule) => rule.subject === 'empty' && !rule.subjectNegated,
   )
   if (!emptyHas.length || !deadCells.size) return { items, changed: false }
 
-  const context = createEmptyMatchContext(items, emptyHas, width, height)
+  const context = createEmptyMatchContext(
+    items,
+    rules ?? emptyHas,
+    width,
+    height,
+    extras,
+  )
   let nextId = items.reduce((max, item) => Math.max(max, item.id), 0) + 1
   const spawned: Item[] = []
 

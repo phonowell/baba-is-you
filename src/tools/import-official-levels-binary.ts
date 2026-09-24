@@ -149,9 +149,11 @@ export const croppedBounds = (
   }
 }
 
-// Walks every populated tile (atlas pair ≠ 255,255) on the cropped board
-// of each layer matching the first layer's dimensions — the traversal
-// conversion and verification share.
+// Walks every populated tile (atlas pair ≠ 255,255) on each layer's own
+// cropped board — the traversal conversion and verification share.
+// Layers are indexed by their own dimensions, and x/y are emitted
+// relative to that layer's crop origin, so a differently sized layer
+// contributes its tiles instead of being silently skipped.
 export const forEachBoardTile = (
   layers: ParsedLayer[],
   visit: (
@@ -163,19 +165,15 @@ export const forEachBoardTile = (
     index: number,
   ) => void,
 ): void => {
-  const firstLayer = layers[0]
-  if (!firstLayer) return
-  const { width: rawWidth, height: rawHeight } = firstLayer
-  const bounds = croppedBounds(rawWidth, rawHeight)
   for (const layer of layers) {
-    if (layer.width !== rawWidth || layer.height !== rawHeight) continue
+    const bounds = croppedBounds(layer.width, layer.height)
     for (let y = bounds.minY; y <= bounds.maxY; y += 1) {
       for (let x = bounds.minX; x <= bounds.maxX; x += 1) {
-        const index = y * rawWidth + x
+        const index = y * layer.width + x
         const tileX = layer.main[index * 2] ?? 255
         const tileY = layer.main[index * 2 + 1] ?? 255
         if (tileX === 255 && tileY === 255) continue
-        visit(layer, tileX, tileY, x, y, index)
+        visit(layer, tileX, tileY, x - bounds.minX, y - bounds.minY, index)
       }
     }
   }

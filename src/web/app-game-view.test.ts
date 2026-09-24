@@ -133,6 +133,8 @@ const updateView = (
     showReferenceDialog: false,
     showReplayConfirm: false,
     replay: null,
+    replayLoadFailed: false,
+    hasNextLevel: true,
     canUndo: false,
     levelMenuNum: 1,
     ...update,
