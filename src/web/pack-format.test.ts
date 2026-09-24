@@ -7,6 +7,7 @@ import {
   applyPackKeystream,
   createKeystream,
   fnv1a,
+  maskPackCodeText,
   PACK_DYNAMIC_IMPORT_RE,
   PACK_STATIC_IMPORT_RE,
   resolvePackDep,
@@ -188,5 +189,24 @@ describe('pack regexes', () => {
   it('stay global for matchAll/replace', () => {
     assert.ok(PACK_DYNAMIC_IMPORT_RE.global)
     assert.ok(PACK_STATIC_IMPORT_RE.global)
+  })
+})
+
+// 产物 loader 经 fn.toString() 注入这些函数体，注入源必须自包含：函数体内
+// 出现命名函数会被 tsx 的 keepNames 包成 __name(...)，浏览器端没有该
+// helper（曾导致 "Failed to unpack bundle: __name is not defined"）。
+describe('loader-injected sources', () => {
+  it('contain no transpiler __name helpers', () => {
+    for (const fn of [
+      applyPackKeystream,
+      createKeystream,
+      fnv1a,
+      maskPackCodeText,
+      resolvePackDep,
+      rewritePackModule,
+      scanPackModuleDeps,
+    ]) {
+      assert.ok(!fn.toString().includes('__name'), fn.name)
+    }
   })
 })

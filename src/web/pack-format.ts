@@ -63,23 +63,23 @@ export const maskPackCodeText = (code: string): string => {
   const masked = code.split('')
   const tplBraceDepths: number[] = []
   let state: 'code' | 'sq' | 'dq' | 'tpl' | 'line' | 'block' = 'code'
-  const mask = (index: number) => {
-    if (masked[index] !== '\n') masked[index] = ' '
-  }
+  // 注意：本函数经 toString 注入产物 loader，函数体内不能出现命名函数
+  // （tsx 的 keepNames 会给它们包 __name()，浏览器端没有该 helper）。
+  // 因此掩码写成无条件置空白，扫描后统一恢复 '\n'。
   for (let i = 0; i < code.length; i += 1) {
     const c = code[i] ?? ''
     const next = code[i + 1] ?? ''
     if (state === 'sq' || state === 'dq' || state === 'tpl') {
-      mask(i)
+      masked[i] = ' '
       if (c === '\\') {
-        mask(i + 1)
+        masked[i + 1] = ' '
         i += 1
         continue
       }
       if (state === 'tpl') {
         if (c === '`') state = 'code'
         else if (c === '$' && next === '{') {
-          mask(i + 1)
+          masked[i + 1] = ' '
           i += 1
           tplBraceDepths.push(0)
           state = 'code'
@@ -92,26 +92,26 @@ export const maskPackCodeText = (code: string): string => {
     }
     if (state === 'line') {
       if (c === '\n') state = 'code'
-      else mask(i)
+      else masked[i] = ' '
       continue
     }
     if (state === 'block') {
       if (c === '*' && next === '/') {
-        mask(i)
-        mask(i + 1)
+        masked[i] = ' '
+        masked[i + 1] = ' '
         i += 1
         state = 'code'
-      } else mask(i)
+      } else masked[i] = ' '
       continue
     }
     if (c === '/' && next === '/') {
-      mask(i)
-      mask(i + 1)
+      masked[i] = ' '
+      masked[i + 1] = ' '
       i += 1
       state = 'line'
     } else if (c === '/' && next === '*') {
-      mask(i)
-      mask(i + 1)
+      masked[i] = ' '
+      masked[i + 1] = ' '
       i += 1
       state = 'block'
     } else if (c === "'") state = 'sq'
@@ -129,6 +129,9 @@ export const maskPackCodeText = (code: string): string => {
         state = 'tpl'
       } else tplBraceDepths[tplBraceDepths.length - 1] = top - 1
     }
+  }
+  for (let i = 0; i < code.length; i += 1) {
+    if (code[i] === '\n') masked[i] = '\n'
   }
   return masked.join('')
 }
