@@ -1493,6 +1493,66 @@ test('board-3d runtime falls back to per-tick viewport reads without an observer
   assert.equal(viewportReads, 3)
 })
 
+test('board-3d runtime renders at 60fps until the low-tier 30fps cap applies', () => {
+  const callbacks: FrameRequestCallback[] = []
+  const renderedAt: number[] = []
+  const samples: number[] = []
+  const node = createNode()
+  node.moving = true
+  let animating = true
+  let renderIntervalMs = 1000 / 60
+  let now = 0
+  const runtime = createRuntime({
+    nodes: new Map([[1, node]]),
+    composerRender: () => renderedAt.push(now),
+    applyNodePoseStep: () => ({ animating, finishedLeaving: false }),
+    syncNodes: () => undefined,
+    rebuildGround: (_world, _width, _height, visuals) => visuals,
+    quality: {
+      renderIntervalMs: () => renderIntervalMs,
+      observeFrame: (gapMs) => {
+        samples.push(gapMs)
+        return false
+      },
+    },
+    requestFrame: (callback) => {
+      callbacks.push(callback)
+      return callbacks.length
+    },
+  })
+  runtime.mount(createContainer())
+
+  const frame = (timeMs: number): void => {
+    const callback = callbacks.shift()
+    assert.ok(callback)
+    now = timeMs
+    callback(timeMs)
+  }
+  frame(0)
+  frame(16)
+  frame(33)
+  assert.deepEqual(renderedAt, [0, 16, 33])
+  assert.deepEqual(samples, [16, 17])
+
+  renderIntervalMs = 1000 / 30
+  frame(40)
+  frame(56)
+  frame(73)
+  assert.deepEqual(renderedAt, [0, 16, 33, 40, 73])
+
+  runtime.sync(createState(4, 4))
+  frame(80)
+  frame(96)
+  frame(113)
+  assert.deepEqual(renderedAt, [0, 16, 33, 40, 73, 80, 113])
+
+  animating = false
+  frame(120)
+  assert.deepEqual(renderedAt, [0, 16, 33, 40, 73, 80, 113, 120])
+  assert.equal(callbacks.length, 0)
+  runtime.dispose()
+})
+
 test('board-3d runtime feeds the quality ladder only consecutive animating gaps', () => {
   const callbacks: FrameRequestCallback[] = []
   const timers: Array<() => void> = []

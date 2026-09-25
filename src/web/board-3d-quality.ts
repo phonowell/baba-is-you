@@ -26,6 +26,7 @@ export type Board3dQuality = {
   observeFrame: (gapMs: number, nowMs: number) => boolean
   // Current ladder position (0 = full quality) — read by tests.
   tier: () => number
+  renderIntervalMs: () => number
 }
 
 export const createBoard3dQuality = (
@@ -68,5 +69,9 @@ export const createBoard3dQuality = (
   return {
     observeFrame,
     tier: () => tierIndex,
+    renderIntervalMs: () => {
+      const tier = TIERS[tierIndex]
+      return 1000 / (tier && 'maxFps' in tier ? tier.maxFps : 60)
+    },
   }
 }

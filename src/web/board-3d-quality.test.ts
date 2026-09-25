@@ -50,6 +50,7 @@ test('board-3d quality holds the authored tier on healthy pacing', () => {
   const { dropped } = feed(quality, 16.7, 200, 0)
   assert.equal(dropped, false)
   assert.equal(quality.tier(), 0)
+  assert.equal(quality.renderIntervalMs(), 1000 / 60)
   assert.equal(caps.length, 0)
   assert.equal(aoSamples.length, 0)
 })
@@ -59,8 +60,9 @@ test('board-3d quality drops one tier on sustained slow pacing', () => {
   const { dropped } = feed(quality, 30, FRAME_GAP_MIN_SAMPLES + 10, 0)
   assert.equal(dropped, true)
   assert.equal(quality.tier(), 1)
+  assert.equal(quality.renderIntervalMs(), 1000 / 60)
   assert.deepEqual(caps, [TIERS[1]?.pixelRatioCap])
-  assert.deepEqual(aoSamples, [TIERS[1]?.aoSamples])
+  assert.deepEqual(aoSamples, [6])
 })
 
 test('board-3d quality survives isolated stalls', () => {
@@ -126,11 +128,12 @@ test('board-3d quality bottoms out at the last tier', () => {
     nowMs = run.nowMs
   }
   assert.equal(quality.tier(), TIERS.length - 1)
+  assert.equal(quality.renderIntervalMs(), 1000 / 30)
   assert.equal(caps.length, TIERS.length - 1)
 })
 
-test('board-3d quality applies msaa only on tiers that carry it', () => {
-  const { quality, msaa } = createProbe()
+test('board-3d quality cuts AO and MSAA before the final FPS drop', () => {
+  const { quality, aoSamples, msaa } = createProbe()
   let nowMs = 0
   for (let i = 0; i < TIERS.length; i += 1) {
     const run = feed(
@@ -142,6 +145,7 @@ test('board-3d quality applies msaa only on tiers that carry it', () => {
     nowMs = run.nowMs
   }
   assert.equal(quality.tier(), TIERS.length - 1)
-  // The buffer realloc runs once — at the deepest tier — not on every drop.
+  assert.deepEqual(aoSamples, [6, 4, 4])
+  // The buffer realloc runs once at tier 2, before the FPS cap applies.
   assert.deepEqual(msaa, [2])
 })

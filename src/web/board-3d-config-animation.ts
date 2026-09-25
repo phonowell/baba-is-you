@@ -1,4 +1,6 @@
 export const BOARD3D_ANIMATION_CONFIG = {
+  // RAF still advances the clock and measures device pacing between renders.
+  ACTIVE_RENDER_INTERVAL_MS: 1000 / 60,
   MOVE_ANIM_MS: 170,
   // Upright volume models ease to a new facing over this window instead of
   // snapping; slightly quicker than the move so a turning mover faces its

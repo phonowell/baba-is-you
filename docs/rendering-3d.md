@@ -153,6 +153,10 @@ animation alone:
   when everything settles. Settled nodes are skipped inside the pose tick;
   a camera move (resize/readability guard) re-poses them because the
   billboard facing depends on the camera.
+- During active tweens/effects, RAF advances poses and measures pacing. Scene
+  renders target 60 FPS on the first three quality tiers and 30 FPS on the
+  lowest tier. State changes, resize, and the final animation pose render
+  immediately; idle animation keeps its slow timer.
 - The shadow map is gated too: `renderer.shadowMap.autoUpdate = false`
   and `needsUpdate` is set only on frames that actually move casters
   (meaningful pose steps, node add/remove, caster spec/flag migration,
@@ -167,7 +171,7 @@ animation alone:
   the runtime feeds the gap between *consecutive animating* frames into an
   EMA (idle-timer ticks are excluded); sustained pacing over ~19ms drops
   one ladder tier — pixel-ratio cap 1.4→1.2→1.0→0.85, N8AO samples
-  8→8→6→4, and composer MSAA 4→2 at the deepest tier — with a 900ms
+  8→6→4→4, and composer MSAA 4→2 at tier 2 — with a 900ms
   cooldown and a one-way ratchet so capable devices keep the authored
   preset. Samples are capped at 24ms so a lone GC stall can never trip
   the ladder.

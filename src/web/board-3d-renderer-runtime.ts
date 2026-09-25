@@ -29,7 +29,8 @@ import type {
   SyncEntityNodesDeps,
 } from './board-3d-node-types.js'
 
-const { SPRITE_FRAME_MS, IDLE_TICK_MS } = BOARD3D_ANIMATION_CONFIG
+const { ACTIVE_RENDER_INTERVAL_MS, SPRITE_FRAME_MS, IDLE_TICK_MS } =
+  BOARD3D_ANIMATION_CONFIG
 
 const { CARD_BASE_Z } = BOARD3D_LAYOUT_CONFIG
 
@@ -108,6 +109,7 @@ type CreateBoard3dRendererRuntimeArgs = {
   quality?: {
     observeFrame: (gapMs: number, nowMs: number) => boolean
     tier?: () => number
+    renderIntervalMs?: () => number
   } | null
   // Attaches throwaway meshes exercising the per-spec material programs
   // during a warm-up render; called around the render, returns cleanup.
@@ -243,6 +245,8 @@ export const createBoard3dRendererRuntime = (
   // hundreds of ms apart and would fake a 4fps verdict.
   let prevTickMs = 0
   let prevTickAnimated = false
+  let nextRenderMs = -Infinity
+  let lastRenderIntervalMs = ACTIVE_RENDER_INTERVAL_MS
   let prewarmed = false
 
   // A particle burst's launch point is the card's live tweened position.
@@ -441,6 +445,7 @@ export const createBoard3dRendererRuntime = (
     // animating ticks measures real pacing. The cap keeps tab-switch /
     // GC stalls out of the average; a downgrade re-renders this frame so
     // the resized buffers never show a stale image.
+    const animationEnded = prevTickAnimated && !hasAnimation
     if (hasAnimation && prevTickAnimated && nowMs - prevTickMs <= 100) {
       if (quality?.observeFrame(nowMs - prevTickMs, nowMs)) needsRender = true
     }
@@ -458,13 +463,29 @@ export const createBoard3dRendererRuntime = (
     shadowDirty ||=
       castersMoved || castersChanged || cameraMoved || nodesRemoved
 
-    if (needsRender || viewportChanged || hasAnimation || nodesRemoved) {
+    // Advance the deadline by fixed intervals so high-refresh displays
+    // alternate vsync slots instead of drifting below the target rate.
+    const renderIntervalMs =
+      quality?.renderIntervalMs?.() ?? ACTIVE_RENDER_INTERVAL_MS
+    if (renderIntervalMs !== lastRenderIntervalMs) nextRenderMs = -Infinity
+    const renderDue = nowMs >= nextRenderMs - 1
+    const renderImmediately =
+      needsRender || viewportChanged || nodesRemoved || animationEnded
+    if (
+      renderImmediately ||
+      (hasAnimation && renderDue)
+    ) {
       const shadowMap = renderer.shadowMap
       if (shadowMap && shadowDirty) {
         shadowMap.needsUpdate = true
         shadowDirty = false
       }
       composer.render()
+      nextRenderMs =
+        renderImmediately || nextRenderMs + renderIntervalMs <= nowMs
+          ? nowMs + renderIntervalMs
+          : nextRenderMs + renderIntervalMs
+      lastRenderIntervalMs = renderIntervalMs
       needsRender = false
     }
 
@@ -592,6 +613,7 @@ export const createBoard3dRendererRuntime = (
     if (rafId) unscheduleFrame(rafId)
     frameActive = false
     rafId = 0
+    nextRenderMs = -Infinity
     needsRender = true
     resizeDirty = true
     shadowDirty = true
