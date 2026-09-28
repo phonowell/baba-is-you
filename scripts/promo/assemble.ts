@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
-import { CLIPS, FRAMES, GEN, MARKERS, OUT } from './paths.js'
+import { CLIPS, FRAMES, GEN, H, MARKERS, OUT, W } from './paths.js'
 
 const ASSETS = GEN
 mkdirSync(CLIPS, { recursive: true })
@@ -156,7 +156,7 @@ for (const seg of plan) {
   const list = emitList(seg.name, seg.items, seg.dur)
   ffmpeg([
     '-f', 'concat', '-safe', '0', '-i', list,
-    '-vf', `fps=30,scale=1280:720:flags=lanczos,setsar=1,format=yuv420p,tpad=stop=${seg.dur}:stop_mode=clone,trim=duration=${seg.dur}`,
+    '-vf', `fps=30,scale=${W}:${H}:flags=lanczos,setsar=1,format=yuv420p,tpad=stop=${seg.dur}:stop_mode=clone,trim=duration=${seg.dur}`,
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', out,
   ])
   segFiles.push(out)

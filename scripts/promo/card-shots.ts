@@ -11,7 +11,7 @@ import {
   serveDir,
   sleep,
 } from '../lib/browser.js'
-import { CLIPS, stageGen } from './paths.js'
+import { CLIPS, DSF, stageGen } from './paths.js'
 
 // args: <cardName> <captureMs> [preDelayMs]
 const [card, msArg, preArg] = process.argv.slice(2)
@@ -26,8 +26,9 @@ const port = (server.address() as { port: number }).port
 const inst = await launchBrowser()
 try {
   const cdp = await openPage(inst.port, `http://127.0.0.1:${port}/${card}.html`)
+  // cards are authored at 1280x720 CSS — dsf rasterizes to W x H
   await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: 1280, height: 720, deviceScaleFactor: 1, mobile: false,
+    width: 1280, height: 720, deviceScaleFactor: DSF, mobile: false,
   })
   if (preDelay) await sleep(preDelay)
   const t0 = Date.now()

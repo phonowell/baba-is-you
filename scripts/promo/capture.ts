@@ -27,7 +27,7 @@ import {
   sleep,
 } from '../lib/browser.js'
 import type { Cdp } from '../lib/browser.js'
-import { FRAMES, MARKERS, OUT, ROOT, stageGen } from './paths.js'
+import { FRAMES, H, MARKERS, OUT, ROOT, W, stageGen } from './paths.js'
 
 const DIST = path.join(ROOT, 'release-local')
 
@@ -56,6 +56,8 @@ const scenario = JSON.parse(
 ) as { menuMs?: number; clips: Clip[] }
 
 await mkdir(FRAMES, { recursive: true })
+// meta.jsonl is appended per frame — truncate or reruns read stale entries
+writeFileSync(path.join(FRAMES, 'meta.jsonl'), '')
 
 const server = await serveDir(DIST)
 const http = (server.address() as { port: number }).port
@@ -87,8 +89,8 @@ try {
     `http://127.0.0.1:${http}/baba-is-you.html`,
   )
   await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: 1280,
-    height: 720,
+    width: W,
+    height: H,
     deviceScaleFactor: 1,
     mobile: false,
   })
@@ -124,9 +126,9 @@ try {
   })
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
-    quality: 88,
-    maxWidth: 1280,
-    maxHeight: 720,
+    quality: 90,
+    maxWidth: W,
+    maxHeight: H,
     everyNthFrame: 1,
   })
   await sleep(300)

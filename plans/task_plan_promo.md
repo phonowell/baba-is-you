@@ -1,10 +1,10 @@
 # task_plan_promo — 30s 宣传视频
 
-## 状态：已完成（工作流已入库）
-产物：`baba-is-you-promo.mp4`（仓库根目录，1280x720@30fps h264+aac，30.00s；未跟踪二进制，可整体重跑再生成）
+## 状态：已完成（工作流已入库，2K 输出）
+产物：`baba-is-you-promo.mp4`（仓库根目录，2560x1440@30fps h264+aac，30.00s，23MB；未跟踪二进制，可整体重跑再生成）
 - 工作流源码：`scripts/promo/`（已跟踪）
 - 生成物：`tmp/promo/`（`/tmp` 已 gitignore）——frames/ 逐帧、clips/ 分段、gen/ 素材
-- 路径单一事实源：`scripts/promo/paths.ts`（`PROMO_DIR` 源目录 / `OUT` 生成目录 / `stageGen()` 静态服务暂存）
+- 路径单一事实源：`scripts/promo/paths.ts`（`PROMO_DIR` 源目录 / `OUT` 生成目录 / `stageGen()` 静态服务暂存 / `W`·`H`·`DSF` 输出分辨率）
 
 ## 管线（可复用/重跑）
 1. `tsx scripts/promo/menu-map.ts` — 复刻构建期 golden 绑定 + `orderMenuLevels`，输出 campaign levelIndex → 菜单位置（tmp/promo/menu-order.json）
@@ -24,6 +24,8 @@
 - concat demuxer 的 `duration` 指令可信，但别用 0.033 下限钳位真实帧间隔（会膨胀）→ 改为按段目标时长归一化
 - ffmpeg 无 drawtext/libass → 字幕走透明 PNG overlay
 - scenario.json 的 `menuPos` 是菜单格子序号（解过/未解排序后），不是 campaign levelIndex —— 用 menu-map.ts 换算
+- screencast 不吃 `deviceScaleFactor`（dsf=2 仍产 720p 帧）→ 游戏录制直接把 viewport 设为 2560×1440；`captureScreenshot` 吃 dsf → 卡片/字幕保持 1280×720 CSS 布局、dsf=2 出 2K
+- 重跑管线顺序别漏：sprite-png → card-shots 要在 sprite 之后（卡片 img 引用 gen/ 下的 PNG）；music.wav/cap-*.png 在 gen/，assemble 依赖
 
 ## 时间轴
 0.00-2.50 片头卡（BABA IS YOU 逐字弹入+sprite 列队）

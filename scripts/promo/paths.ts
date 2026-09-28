@@ -14,6 +14,15 @@ export const FRAMES = path.join(OUT, 'frames')
 export const CLIPS = path.join(OUT, 'clips')
 export const MARKERS = path.join(OUT, 'markers.json')
 
+// Output raster: 2K (2560x1440). Two ways to reach it —
+// - game screencast ignores deviceScaleFactor, so capture.ts sets the
+//   viewport itself to W x H
+// - card/caption HTML is authored at 1280x720 CSS; the screenshot paths
+//   keep that layout and rasterize at DSF x via setDeviceMetricsOverride
+export const W = 2560
+export const H = 1440
+export const DSF = W / 1280
+
 // Card pages reference sprite PNGs by bare filename — stage sources +
 // generated media into one directory so a single static root serves all.
 export const stageGen = async (): Promise<string> => {

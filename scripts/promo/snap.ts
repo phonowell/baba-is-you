@@ -9,7 +9,7 @@ import {
   serveDir,
   sleep,
 } from '../lib/browser.js'
-import { GEN, stageGen } from './paths.js'
+import { DSF, GEN, stageGen } from './paths.js'
 
 const server = await serveDir(await stageGen())
 const port = (server.address() as { port: number }).port
@@ -18,7 +18,7 @@ try {
   for (const name of process.argv.slice(2)) {
     const cdp = await openPage(inst.port, `http://127.0.0.1:${port}/${name}.html`)
     await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1280, height: 720, deviceScaleFactor: 1, mobile: false,
+      width: 1280, height: 720, deviceScaleFactor: DSF, mobile: false,
     })
     await sleep(Number(process.env.WAIT ?? 3200))
     const r = await cdp.send<{ data: string }>('Page.captureScreenshot', { format: 'png' })

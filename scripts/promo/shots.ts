@@ -10,7 +10,7 @@ import {
   serveDir,
   sleep,
 } from '../lib/browser.js'
-import { GEN, PROMO_DIR, stageGen } from './paths.js'
+import { DSF, GEN, PROMO_DIR, stageGen } from './paths.js'
 
 const captions: Record<string, string> = JSON.parse(
   await readFile(path.join(PROMO_DIR, 'captions.json'), 'utf8'),
@@ -26,7 +26,7 @@ try {
       `http://127.0.0.1:${port}/caption.html?t=${encodeURIComponent(html)}`,
     )
     await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1280, height: 720, deviceScaleFactor: 1, mobile: false,
+      width: 1280, height: 720, deviceScaleFactor: DSF, mobile: false,
     })
     await cdp.send('Emulation.setDefaultBackgroundColorOverride', {
       color: { r: 0, g: 0, b: 0, a: 0 },
