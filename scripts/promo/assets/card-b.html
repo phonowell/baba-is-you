@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --navy: #242e3e; --navy-deep: #1a2230;
+    --cream: #f0e9d6; --cream-hi: #f8f2e2;
+    --gold: #c9a86a; --gold-dark: #8a6d3a;
+    --serif: 'Palatino Linotype', Palatino, 'Songti SC', 'STSong', serif;
+    --sans: 'Avenir Next', 'PingFang SC', 'Hiragino Sans GB', system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    background: radial-gradient(ellipse 120% 90% at 50% 38%, #2e3c50 0%, var(--navy) 52%, var(--navy-deep) 100%);
+    font-family: var(--sans); color: var(--cream);
+  }
+  .grid { position: absolute; inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(201,168,106,.07) 0 1px, transparent 1px 46px),
+      repeating-linear-gradient(90deg, rgba(201,168,106,.07) 0 1px, transparent 1px 46px);
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 30%, transparent 75%); }
+  .dia { position: absolute; width: 12px; height: 12px; background: var(--gold);
+         transform: rotate(45deg); opacity: .85; }
+  .dia.tl{top:46px;left:46px}.dia.tr{top:46px;right:46px}.dia.bl{bottom:46px;left:46px}.dia.br{bottom:46px;right:46px}
+
+  .stage { position: absolute; inset: 0; display: flex; flex-direction: column;
+           align-items: center; justify-content: center; gap: 0; }
+  .mark { display: flex; align-items: center; gap: 18px; }
+  .mark img { width: 84px; height: 84px; image-rendering: pixelated;
+              animation: bob .5s cubic-bezier(.2,1.4,.4,1) both .1s, sway 2.2s ease-in-out infinite alternate .8s; }
+  .mark h1 { font-family: var(--serif); font-size: 64px; color: var(--cream-hi);
+             letter-spacing: .05em; text-shadow: 0 3px 0 rgba(0,0,0,.28);
+             animation: fadeUp .5s both .15s; }
+  .rule { margin-top: 16px; height: 3px; width: 0;
+          background: linear-gradient(90deg, transparent, var(--gold), transparent);
+          animation: sweep .6s .45s cubic-bezier(.3,.8,.3,1) forwards; }
+
+  .stats { display: flex; gap: 44px; margin-top: 30px; }
+  .stat { text-align: center; opacity: 0; animation: fadeUp .5s cubic-bezier(.2,.9,.3,1) forwards; }
+  .stat b { display: block; font-family: var(--serif); font-size: 44px; color: var(--gold);
+            text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  .stat span { font-size: 15px; letter-spacing: .14em; color: #b9b3a3; }
+  .stats .stat:nth-child(1){animation-delay:.75s}.stats .stat:nth-child(2){animation-delay:.9s}
+  .stats .stat:nth-child(3){animation-delay:1.05s}.stats .stat:nth-child(4){animation-delay:1.2s}
+
+  .feats { margin-top: 30px; display: flex; flex-direction: column; gap: 11px; align-items: center; }
+  .feat { font-size: 21px; font-weight: 600; letter-spacing: .06em; color: #d8d2c2;
+          opacity: 0; animation: fadeUp .45s cubic-bezier(.2,.9,.3,1) forwards; }
+  .feat em { color: var(--cream-hi); font-style: normal; }
+  .feat code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .86em;
+               color: var(--gold); background: rgba(201,168,106,.12); padding: 2px 9px;
+               border-radius: 6px; border: 1px solid rgba(201,168,106,.3); }
+  .feats .feat:nth-child(1){animation-delay:1.45s}.feats .feat:nth-child(2){animation-delay:1.75s}
+  .feats .feat:nth-child(3){animation-delay:2.05s}.feats .feat:nth-child(4){animation-delay:2.35s}
+
+  .url { margin-top: 34px; font-size: 19px; letter-spacing: .18em; color: var(--gold);
+         opacity: 0; animation: fadeUp .5s 2.8s forwards; }
+  @keyframes pop { 60%{opacity:1;transform:translateY(-7px) scale(1.06)} 100%{opacity:1;transform:none} }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:none} }
+  @keyframes sweep { to { width: 620px; } }
+  @keyframes bob { from{opacity:0;transform:translateY(22px) scale(.6)} to{opacity:1;transform:none} }
+  @keyframes sway { from{transform:translateY(0)} to{transform:translateY(-7px)} }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="dia tl"></div><div class="dia tr"></div><div class="dia bl"></div><div class="dia br"></div>
+  <div class="stage">
+    <div class="mark"><img src="baba.png"><h1>BABA IS YOU</h1><img src="flag.png"></div>
+    <div class="rule"></div>
+    <div class="stats">
+      <div class="stat"><b>484</b><span>官方关卡</span></div>
+      <div class="stat"><b>251</b><span>通关回放验证</span></div>
+      <div class="stat"><b>66</b><span>测试文件</span></div>
+      <div class="stat"><b>1</b><span>单文件 HTML</span></div>
+    </div>
+    <div class="feats">
+      <div class="feat"><em>完整规则引擎</em> — <code>IS HAS MAKE EAT WRITE FEAR FOLLOW…</code></div>
+      <div class="feat"><em>确定性逻辑核</em> — 不可变状态推进 · golden 逐帧回放断言</div>
+      <div class="feat"><em>Three.js 体素渲染</em> — 像素 sprite 挤出 · 按需绘制</div>
+      <div class="feat"><em>纯 TypeScript ESM</em> — 浏览器直接玩 · CI 全绿</div>
+    </div>
+    <div class="url">github.com/phonowell/baba-is-you</div>
+  </div>
+</body>
+</html>

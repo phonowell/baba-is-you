@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --navy: #242e3e;
+    --navy-deep: #1a2230;
+    --cream: #f0e9d6;
+    --cream-hi: #f8f2e2;
+    --gold: #c9a86a;
+    --gold-dark: #8a6d3a;
+    --serif: 'Palatino Linotype', Palatino, 'Book Antiqua', 'Songti SC', 'STSong', serif;
+    --sans: 'Avenir Next', 'PingFang SC', 'Hiragino Sans GB', system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(ellipse 120% 90% at 50% 38%, #2e3c50 0%, var(--navy) 52%, var(--navy-deep) 100%);
+    font-family: var(--serif);
+    position: relative;
+  }
+  /* faint grid like the board cells */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(201,168,106,.07) 0 1px, transparent 1px 46px),
+      repeating-linear-gradient(90deg, rgba(201,168,106,.07) 0 1px, transparent 1px 46px);
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 30%, transparent 75%);
+  }
+  /* corner gold diamonds like the menu chrome */
+  .dia { position: absolute; width: 12px; height: 12px; background: var(--gold);
+         transform: rotate(45deg); opacity: .85; }
+  .dia.tl { top: 46px; left: 46px; } .dia.tr { top: 46px; right: 46px; }
+  .dia.bl { bottom: 46px; left: 46px; } .dia.br { bottom: 46px; right: 46px; }
+
+  .stage {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .kick {
+    font-family: var(--sans); font-weight: 700; letter-spacing: .42em;
+    color: var(--gold); font-size: 21px; text-transform: uppercase;
+    opacity: 0; animation: fadeUp .5s .15s cubic-bezier(.2,.9,.3,1) forwards;
+  }
+  h1 {
+    margin-top: 18px;
+    font-size: 118px; font-weight: 700; letter-spacing: .04em;
+    color: var(--cream-hi);
+    text-shadow: 0 3px 0 rgba(0,0,0,.28), 0 0 42px rgba(201,168,106,.22);
+    display: flex; gap: 2px;
+  }
+  h1 .L { display: inline-block; opacity: 0; transform: translateY(46px) scale(.7) rotate(-4deg);
+          animation: pop .46s cubic-bezier(.18,1.4,.32,1) forwards; }
+  .rule {
+    margin-top: 26px; height: 3px; width: 0;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    animation: sweep .6s 1.15s cubic-bezier(.3,.8,.3,1) forwards;
+  }
+  .sub {
+    margin-top: 22px; font-family: var(--sans); font-weight: 600;
+    font-size: 27px; color: #d8d2c2; letter-spacing: .16em;
+    opacity: 0; animation: fadeUp .55s 1.35s cubic-bezier(.2,.9,.3,1) forwards;
+  }
+  .sub em { color: var(--cream-hi); font-style: normal; }
+  .sprites { position: absolute; bottom: 64px; display: flex; gap: 34px; }
+  .sprites img { width: 62px; height: 62px; image-rendering: pixelated; opacity: 0;
+                 animation: bob .5s cubic-bezier(.2,1.3,.4,1) forwards, sway 2.4s ease-in-out infinite alternate; }
+  .sprites img:nth-child(1) { animation-delay: 1.55s, 2.0s; }
+  .sprites img:nth-child(2) { animation-delay: 1.65s, 2.2s; }
+  .sprites img:nth-child(3) { animation-delay: 1.75s, 2.4s; }
+  .sprites img:nth-child(4) { animation-delay: 1.85s, 2.6s; }
+  .sprites img:nth-child(5) { animation-delay: 1.95s, 2.8s; }
+  @keyframes pop {
+    60% { opacity: 1; transform: translateY(-7px) scale(1.06) rotate(1.2deg); }
+    100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+  }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes sweep { to { width: 560px; } }
+  @keyframes bob { from { opacity: 0; transform: translateY(22px) scale(.6); } to { opacity: 1; transform: none; } }
+  @keyframes sway { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="dia tl"></div><div class="dia tr"></div><div class="dia bl"></div><div class="dia br"></div>
+  <div class="stage">
+    <div class="kick">A rules-bending puzzle</div>
+    <h1 id="t"></h1>
+    <div class="rule"></div>
+    <div class="sub">规则写在棋盘上 — <em>推、改、赢</em></div>
+  </div>
+  <div class="sprites">
+    <img src="baba.png"><img src="keke.png"><img src="star.png"><img src="rock.png"><img src="flag.png">
+  </div>
+<script>
+  const t = document.getElementById('t')
+  'BABA IS YOU'.split('').forEach((ch, i) => {
+    const s = document.createElement('span')
+    s.className = 'L'
+    s.textContent = ch === ' ' ? ' ' : ch
+    s.style.animationDelay = `${0.35 + i * 0.062}s`
+    if (ch === ' ') s.style.width = '34px'
+    t.appendChild(s)
+  })
+</script>
+</body>
+</html>

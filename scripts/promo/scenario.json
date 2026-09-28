@@ -1,0 +1,14 @@
+{
+  "menuMs": 0,
+  "clips": [
+    { "name": "cardA", "card": "card-a", "cardWaitMs": 3600 },
+    { "name": "lvl000", "menuPos": 0, "inputs": "rrrrrrrr", "preMs": 1100, "postMs": 1600 },
+    { "name": "lvl001", "menuPos": 1, "inputs": "ullllllluuurrddrrrr", "preMs": 800, "postMs": 1500 },
+    { "name": "lvl066", "menuPos": 65, "inputs": "rrrrrdlrrdlldluu", "preMs": 800, "postMs": 1500 },
+    { "name": "lvl010", "menuPos": 10, "inputs": "rrrrrrrdruuuullll", "preMs": 800, "postMs": 1500 },
+    { "name": "m1", "menuPos": 202, "inputs": "rrr", "preMs": 550, "postMs": 950 },
+    { "name": "m2", "menuPos": 240, "inputs": "urrr", "preMs": 550, "postMs": 950 },
+    { "name": "m3", "menuPos": 225, "inputs": "rr", "preMs": 550, "postMs": 950 },
+    { "name": "cardB", "card": "card-b", "cardWaitMs": 4400 }
+  ]
+}
