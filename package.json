@@ -21,6 +21,7 @@
     "cdp": "tsx scripts/cdp.ts",
     "build:deploy": "tsx scripts/build-single-html.ts --deploy",
     "build:fast": "tsx scripts/build-single-html.ts --fast",
+    "bench": "tsx scripts/bench-step.mts",
     "check": "pnpm lint && pnpm type-check && pnpm test",
     "deploy": "pnpm build:deploy && wrangler deploy",
     "import-levels:official": "tsx src/tools/import-official-levels.ts",

@@ -4,6 +4,7 @@ import {
   isLetterName,
 } from './letter-words.js'
 import type { SpelledWord } from './letter-words.js'
+import { CellIndex } from './helpers.js'
 import {
   inBounds,
   isPredicateWordForIs,
@@ -73,8 +74,8 @@ export const collectRuleInstances = (
   width: number,
   height: number,
 ): RuleInstance[] => {
-  const grid = new Map<number, LevelItem[]>()
-  const textAt = new Map<number, LevelItem[]>()
+  const grid = new CellIndex<LevelItem>(width * height)
+  const textAt = new CellIndex<LevelItem>(width * height)
   // Letter item ids per cell — the source ids (`unitids`) of spelled
   // subject words for the unstable-word-rule check.
   const letterIdsAt = new Map<number, number[]>()
@@ -97,7 +98,7 @@ export const collectRuleInstances = (
     // through spelled runs collected below.
     const isLetter = item.isText && isLetterName(item.name)
     if (!isLetter) {
-      const list = grid.get(key) ?? []
+      const list = grid.at(key) ?? []
       list.push(item)
       grid.set(key, list)
     } else {
@@ -106,7 +107,7 @@ export const collectRuleInstances = (
       letterIdsAt.set(key, ids)
     }
     if (item.isText) {
-      const cellItems = textAt.get(key) ?? []
+      const cellItems = textAt.at(key) ?? []
       cellItems.push(item)
       textAt.set(key, cellItems)
     }
@@ -243,7 +244,7 @@ export const collectRuleInstances = (
         const key = subjectCellAt(position)
         if (key === undefined) return []
         const terms: ScannedTerm[] = []
-        for (const item of grid.get(key) ?? [])
+        for (const item of grid.at(key) ?? [])
           terms.push({ word: item.name, span: 1, sourceIds: [item.id] })
         for (const spelled of spelledByEnd.get(key) ?? [])
           if (spelled.dir === dirIndex)
@@ -258,7 +259,7 @@ export const collectRuleInstances = (
         const key = objectCellAt(position)
         if (key === undefined) return []
         const terms: ScannedTerm[] = []
-        for (const item of grid.get(key) ?? [])
+        for (const item of grid.at(key) ?? [])
           terms.push({ word: item.name, span: 1, sourceIds: [item.id] })
         for (const spelled of spelledByStart.get(key) ?? [])
           if (spelled.dir === dirIndex)
@@ -346,7 +347,7 @@ export const collectRuleInstances = (
           ])
           const cells: number[] = []
           for (const key of phraseCells) {
-            for (const textItem of textAt.get(key) ?? []) {
+            for (const textItem of textAt.at(key) ?? []) {
               if (
                 words.has(textItem.name) ||
                 spelledLettersAt.get(key)?.has(textItem.name)

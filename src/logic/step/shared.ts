@@ -1,4 +1,5 @@
 import {
+  CellIndex,
   keyFor as gridKeyFor,
   MOVE_DELTAS,
   resolveRuleTargets,
@@ -47,11 +48,12 @@ export const hasYouLikeProp = (props: ReadonlySet<string>): boolean =>
 export const buildGrid = (
   items: Item[],
   width: number,
-): Map<number, Item[]> => {
-  const grid = new Map<number, Item[]>()
+  height: number,
+): CellIndex<Item> => {
+  const grid = new CellIndex<Item>(width * height)
   for (const item of items) {
     const key = keyFor(item.x, item.y, width)
-    const list = grid.get(key) ?? []
+    const list = grid.at(key) ?? []
     list.push(item)
     grid.set(key, list)
   }
@@ -488,6 +490,10 @@ export const carryHeldRiders = (
   width: number,
   height: number,
   uncarryable: ReadonlySet<number>,
+  // Persistent boards (the fall board) pass their live cell index so
+  // carried riders stay grid-coherent — a per-call board can skip it
+  // because its grid is rebuilt on the next move anyway.
+  grid?: CellIndex<Item>,
 ): boolean => {
   let carried = false
   for (const holder of items) {
@@ -508,6 +514,19 @@ export const carryHeldRiders = (
       const nx = rider.x + dx
       const ny = rider.y + dy
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      if (grid) {
+        const oldKey = keyFor(rider.x, rider.y, width)
+        const oldList = grid.at(oldKey)
+        if (oldList)
+          grid.set(
+            oldKey,
+            oldList.filter((other) => other.id !== rider.id),
+          )
+        const newKey = keyFor(nx, ny, width)
+        const newList = grid.at(newKey)
+        if (newList) newList.push(rider)
+        else grid.set(newKey, [rider])
+      }
       rider.x = nx
       rider.y = ny
       carried = true

@@ -3,7 +3,7 @@ import {
   resolveEmptyPropsByCell,
   toEmptyMatchContext,
 } from '../empty.js'
-import { fnvChar, fnvInt, fnvText, keyFor } from '../helpers.js'
+import { CellIndex, fnvChar, fnvInt, fnvText, keyFor } from '../helpers.js'
 import {
   GROUP_NOUNS,
   matchesRuleObjectWord,
@@ -14,7 +14,7 @@ import { ruleDedupeKey } from '../rules.js'
 
 import { moveItemsBatch } from './move-batch.js'
 import { isLockedFor } from './move-core.js'
-import { moveItems } from './move-single.js'
+import { fallStepInPlace, openFallBoard } from './move-single.js'
 import {
   buildGrid,
   hasLatchedFloat,
@@ -222,11 +222,11 @@ const fearDirection = (
   const words = aimWords(item, rules, context)
   if (!words.length) return null
 
-  const cellItems = new Map<number, Item[]>()
+  const cellItems = new CellIndex<Item>(width * height)
   for (const candidate of items) {
     if (candidate.id === item.id) continue
     const key = keyFor(candidate.x, candidate.y, width)
-    const list = cellItems.get(key) ?? []
+    const list = cellItems.at(key) ?? []
     list.push(candidate)
     cellItems.set(key, list)
   }
@@ -245,7 +245,7 @@ const fearDirection = (
     // Out-of-bounds cells are neither units nor `empty` pseudo-units —
     // and the linear key would silently wrap to another row's cell.
     if (cx < 0 || cy < 0 || cx >= width || cy >= height) continue
-    const cell = cellItems.get(keyFor(cx, cy, width)) ?? []
+    const cell = cellItems.at(keyFor(cx, cy, width)) ?? []
     let diramount = 0
     for (const w of words) {
       if (w.word === 'empty' && !w.negated) {
@@ -292,7 +292,7 @@ const fearDirection = (
     const cx = item.x + dx
     const cy = item.y + dy
     if (cx < 0 || cx >= width || cy < 0 || cy >= height) return true
-    const cell = cellItems.get(keyFor(cx, cy, width)) ?? []
+    const cell = cellItems.at(keyFor(cx, cy, width)) ?? []
     return cell.some(
       (c) => hasProp(c, 'stop') || hasProp(c, 'still'),
     )
@@ -604,7 +604,7 @@ export const applyMoveAdjective = (
       }
       return dirFromProps(props)
     }
-    const grid = buildGrid(items, runtime.width)
+    const grid = buildGrid(items, runtime.width, runtime.height)
     const queued = new Set<number>([
       ...selfMoverIds,
       ...verbMovers.map((mover) => mover.id),
@@ -628,7 +628,7 @@ export const applyMoveAdjective = (
         ty >= runtime.height
       )
         continue
-      const targets = grid.get(keyFor(tx, ty, runtime.width))
+      const targets = grid.at(keyFor(tx, ty, runtime.width))
       if (!targets?.length) continue
       for (const target of targets) {
         if (props.has('swap')) {
@@ -817,7 +817,11 @@ export const applyFall = (
         checks.push({ id, dir })
 
   const fallen = new Map<number, Direction>()
-  let current = items
+  // One cloned work board + one movement context serve every fall step
+  // — the engine keeps sets/grid coherent between steps, so context
+  // setup (~20x per step on dense fall levels) amortizes to once.
+  const work = items.map((item) => ({ ...item }))
+  const board = openFallBoard(work, runtime)
   let moved = false
 
   for (let pass = 0; pass < MAX_FALL_PASSES; pass += 1) {
@@ -835,22 +839,13 @@ export const applyFall = (
       // The unit's position is re-read once per entry — other entries'
       // pushes may move it — then chained through this entry's own
       // steps, which are the only writes inside the descent loop.
-      let pos = current.find((item) => item.id === id)
+      let pos = board.sets.byId.get(id)
       for (;;) {
         if (!pos) break
         const { x, y } = pos
-        const step = moveItems(
-          current,
-          dir,
-          runtime,
-          (item) => item.id === id,
-          false,
-          false,
-          true,
-        )
-        pos = step.items.find((item) => item.id === id)
+        const changed = fallStepInPlace(board, work, dir, runtime, pos)
+        pos = board.sets.byId.get(id)
         if (!pos || pos.x !== x || pos.y !== y) {
-          current = step.items
           moved = true
           passMoved = true
           if (!pos) break
@@ -858,8 +853,7 @@ export const applyFall = (
         }
         // The unit stayed put — keep any side effects (dir aim, removals)
         // but the descent is over.
-        if (step.moved) {
-          current = step.items
+        if (changed) {
           moved = true
           passMoved = true
         }
@@ -869,7 +863,7 @@ export const applyFall = (
     if (!passMoved) break
   }
 
-  return { items: current, moved }
+  return { items: moved ? work : items, moved }
 }
 
 // `x is back` restores the entity's pre-step position — the official
@@ -924,7 +918,7 @@ export const applyShift = (
     return { items, moved: false }
 
   const shiftedItems = items.map((item) => ({ ...item }))
-  const byCell = buildGrid(shiftedItems, width)
+  const byCell = buildGrid(shiftedItems, width, height)
   const byId = new Map<number, Item>()
   for (const item of shiftedItems) byId.set(item.id, item)
 
@@ -1031,7 +1025,7 @@ export const applyShift = (
     const multiplicity = beltShiftCount(beltLive)
     if (multiplicity === 0) continue
     const direction = beltLive.dir ?? 'right'
-    const cellItems = byCell.get(keyFor(belt.x, belt.y, width)) ?? []
+    const cellItems = byCell.at(keyFor(belt.x, belt.y, width)) ?? []
     for (const layer of splitByFloatLayer(cellItems)) {
       if (!layer.some((item) => item.id === belt.id)) continue
       for (const item of layer) {
@@ -1106,7 +1100,7 @@ export const applyShift = (
   // shifted clones above or fresh move results), so the steer pass
   // mutates them in place instead of re-cloning the board.
   const steeredIds = new Set<number>()
-  const restByCell = buildGrid(multiItems, width)
+  const restByCell = buildGrid(multiItems, width, height)
   const restById = new Map<number, Item>()
   for (const item of multiItems) restById.set(item.id, item)
   for (const cellItems of restByCell.values()) {

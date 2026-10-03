@@ -2,7 +2,7 @@ import {
   emptyConditionHoldsAtAnyCell,
   resolveActiveEmptyProps,
 } from '../empty.js'
-import { keyFor } from '../helpers.js'
+import { CellIndex, keyFor } from '../helpers.js'
 import {
   matchesRuleObjectWord,
   matchesRuleSubject,
@@ -86,13 +86,13 @@ export const applyBonusPickup = (
   const { width } = runtime
   const byCell =
     runtime.context.items === items
-      ? (runtime.context.byCell as Map<number, Item[]>)
-      : buildGrid(items, width)
+      ? (runtime.context.byCell as unknown as CellIndex<Item>)
+      : buildGrid(items, width, runtime.height)
 
   const removed = new Set<number>()
   for (const you of items) {
     if (!isYouLike(you)) continue
-    const cell = byCell.get(keyFor(you.x, you.y, width)) ?? []
+    const cell = byCell.at(keyFor(you.x, you.y, width)) ?? []
     for (const item of cell) {
       // Official `findtype(b,x,y,0)` passes unitid 0 — no self-exclusion:
       // a `you`+`bonus` unit collects itself (floating(self,self) is true,
@@ -141,8 +141,8 @@ export const applyInteractions = (
   // an identical map (the cells hold Item objects, only typed MatchItem).
   const byCell =
     runtime.context.items === items
-      ? (runtime.context.byCell as Map<number, Item[]>)
-      : buildGrid(items, width)
+      ? (runtime.context.byCell as unknown as CellIndex<Item>)
+      : buildGrid(items, width, runtime.height)
 
   const removed = new Set<number>()
   let changed = false
@@ -223,7 +223,7 @@ export const applyInteractions = (
           // `x + dx` wrapping to the previous/next row would otherwise
           // blast units that are not actually adjacent.
           if (bx < 0 || by < 0 || bx >= width || by >= height) continue
-          const cell = byCell.get(keyFor(bx, by, width)) ?? []
+          const cell = byCell.at(keyFor(bx, by, width)) ?? []
           for (const victim of cell) {
             if (victim.id === source.id || !live(victim)) continue
             if (hasLatchedFloat(victim) !== sourceFloat) continue

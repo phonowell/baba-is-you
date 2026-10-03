@@ -1,3 +1,4 @@
+import { CellIndex } from '../helpers.js'
 import { hasLatchedFloat, hasProp, resolveLevelProps } from './shared.js'
 
 import type { RuleMatchContext } from '../rule-match.js'
@@ -106,21 +107,21 @@ export const applyTeleport = (
 
   // Occupant index kept live across teleports so each pad only scans its
   // own cell instead of the whole board.
-  const byCell = new Map<number, Item[]>()
+  const byCell = new CellIndex<Item>(width * height)
   for (const item of next) {
     const key = item.y * width + item.x
-    const bucket = byCell.get(key)
+    const bucket = byCell.at(key)
     if (bucket) bucket.push(item)
     else byCell.set(key, [item])
   }
   const relocate = (target: Item, x: number, y: number): void => {
-    const from = byCell.get(target.y * width + target.x)
+    const from = byCell.at(target.y * width + target.x)
     if (from) {
       const index = from.indexOf(target)
       if (index >= 0) from.splice(index, 1)
     }
     const toKey = y * width + x
-    const to = byCell.get(toKey)
+    const to = byCell.at(toKey)
     if (to) to.push(target)
     else byCell.set(toKey, [target])
     target.x = x
@@ -136,7 +137,7 @@ export const applyTeleport = (
 
     // Occupants are re-read at the pad's live position; the slice keeps
     // iteration stable while targets relocate out of the bucket.
-    const occupants = byCell.get(pad.y * width + pad.x)
+    const occupants = byCell.at(pad.y * width + pad.x)
     if (!occupants) continue
     for (const target of occupants.slice()) {
       if (target.id === pad.id) continue

@@ -4,6 +4,7 @@ import {
   matchesRuleSubject,
   subjectRuleCandidates,
 } from '../rule-match.js'
+import { CellIndex } from '../helpers.js'
 import {
   appendHasSpawns,
   hasLatchedFloat,
@@ -30,7 +31,7 @@ export type MoveCoreContext = {
   // per-iteration movelist drain.
   movePass: number
   passMoved: Set<number>
-  passDeparted: Map<number, Item[]>
+  passDeparted: CellIndex<Item>
   // First-departure origin per unit this pass (id → origin cell key) —
   // the frozen-board position a re-queued push/pull applies its delta
   // from (officially every movelist entry teleports the unit to its
@@ -59,7 +60,7 @@ export type MoveCoreContext = {
   // `delete(2, x, y)` — once per cell per turn). After the move pass
   // each dead cell drops its `empty has x` contents.
   deadEmptyCells: Set<number>
-  grid: Map<number, Item[]>
+  grid: CellIndex<Item>
   height: number
   openIds: Set<number>
   phantomIds: Set<number>
@@ -79,7 +80,10 @@ export const isLockedFor = (item: Item, direction: Direction): boolean =>
 
 // The frozen-board bookkeeping fields both engines seed identically —
 // one pass's movelist state (see MoveCoreContext for the semantics).
-export const createFrozenPassState = (): Pick<
+export const createFrozenPassState = (
+  width: number,
+  height: number,
+): Pick<
   MoveCoreContext,
   | 'movePass'
   | 'passMoved'
@@ -90,7 +94,7 @@ export const createFrozenPassState = (): Pick<
 > => ({
   movePass: 0,
   passMoved: new Set(),
-  passDeparted: new Map(),
+  passDeparted: new CellIndex<Item>(width * height),
   passOrigins: new Map(),
   pushQueued: new Set(),
   deferredIds: new Set(),
@@ -283,6 +287,24 @@ export type MovementSets = {
 // `word` units stay soft objects — the prop lets them stand in for their
 // noun in rules only; it does not grant push. `isMover` additionally
 // registers self-driven movers in creation order.
+// Single-item set registration — shared by the collect pass and by
+// mid-pipeline spawn registration on the persistent fall board.
+export const indexItem = (sets: MovementSets, item: Item): void => {
+  sets.byId.set(item.id, item)
+  for (const prop of item.props) {
+    if (prop === 'push') sets.pushIds.add(item.id)
+    else if (prop === 'stop') sets.stopIds.add(item.id)
+    else if (prop === 'pull') sets.pullIds.add(item.id)
+    else if (prop === 'swap') sets.swapIds.add(item.id)
+    else if (prop === 'open') sets.openIds.add(item.id)
+    else if (prop === 'shut') sets.shutIds.add(item.id)
+    else if (prop === 'weak') sets.weakIds.add(item.id)
+    else if (prop === 'still') sets.stillIds.add(item.id)
+    else if (prop === 'phantom') sets.phantomIds.add(item.id)
+    else if (prop === 'hold') sets.hasHolder = true
+  }
+}
+
 export const collectMovementSets = (
   items: Item[],
   isMover?: (item: Item) => boolean,
@@ -304,22 +326,10 @@ export const collectMovementSets = (
     hasHolder: false,
   }
   for (const item of items) {
-    sets.byId.set(item.id, item)
+    indexItem(sets, item)
     if (isMover?.(item)) {
       sets.movers.push({ id: item.id, x: item.x, y: item.y })
       sets.moverIds.add(item.id)
-    }
-    for (const prop of item.props) {
-      if (prop === 'push') sets.pushIds.add(item.id)
-      else if (prop === 'stop') sets.stopIds.add(item.id)
-      else if (prop === 'pull') sets.pullIds.add(item.id)
-      else if (prop === 'swap') sets.swapIds.add(item.id)
-      else if (prop === 'open') sets.openIds.add(item.id)
-      else if (prop === 'shut') sets.shutIds.add(item.id)
-      else if (prop === 'weak') sets.weakIds.add(item.id)
-      else if (prop === 'still') sets.stillIds.add(item.id)
-      else if (prop === 'phantom') sets.phantomIds.add(item.id)
-      else if (prop === 'hold') sets.hasHolder = true
     }
   }
   return sets
@@ -349,6 +359,35 @@ export const stripBlockedMoveProps = (sets: MovementSets): void => {
 // `level is hold` pins every unit touching the map frame (the official
 // `cantmove` levelhold check) — held units can't move or be carried.
 // Conditions evaluate at each unit's contact cell.
+// Per-unit pin check — shared by the board sweep and by spawned-unit
+// registration on the persistent fall board.
+export const pinLevelHeldUnit = (
+  levelRules: Rule[],
+  context: RuleMatchContext,
+  item: Item,
+  width: number,
+  height: number,
+  sets: MovementSets,
+  sharedLevelProps?: ReadonlySet<string>,
+): void => {
+  const atBorder =
+    item.x === 0 ||
+    item.y === 0 ||
+    item.x === width - 1 ||
+    item.y === height - 1
+  if (!atBorder) return
+  const levelProps =
+    sharedLevelProps ??
+    resolveLevelProps(levelRules, context, item.x, item.y)
+  if (hasLatchedFloat(item) !== levelProps.has('float')) return
+  if (!levelProps.has('hold')) return
+  sets.pinnedIds.add(item.id)
+  sets.stillIds.add(item.id)
+  sets.pushIds.delete(item.id)
+  sets.pullIds.delete(item.id)
+  sets.swapIds.delete(item.id)
+}
+
 export const pinLevelHeldUnits = (
   levelRules: Rule[],
   context: RuleMatchContext,
@@ -369,24 +408,53 @@ export const pinLevelHeldUnits = (
   )
     ? resolveLevelProps(levelRules, context, 0, 0)
     : undefined
-  for (const item of items) {
-    const atBorder =
-      item.x === 0 ||
-      item.y === 0 ||
-      item.x === width - 1 ||
-      item.y === height - 1
-    if (!atBorder) continue
-    const levelProps =
-      sharedLevelProps ??
-      resolveLevelProps(levelRules, context, item.x, item.y)
-    if (hasLatchedFloat(item) !== levelProps.has('float')) continue
-    if (!levelProps.has('hold')) continue
-    sets.pinnedIds.add(item.id)
-    sets.stillIds.add(item.id)
+  for (const item of items)
+    pinLevelHeldUnit(
+      levelRules, context, item, width, height, sets, sharedLevelProps,
+    )
+}
+
+// Strip the blocked-prop ids for a single item — the per-item half of
+// stripBlockedMoveProps, for spawned-unit registration.
+export const stripItemBlockedProps = (
+  sets: MovementSets,
+  item: Item,
+): void => {
+  if (sets.stillIds.has(item.id)) {
     sets.pushIds.delete(item.id)
     sets.pullIds.delete(item.id)
     sets.swapIds.delete(item.id)
   }
+  if (sets.phantomIds.has(item.id)) {
+    sets.pushIds.delete(item.id)
+    sets.pullIds.delete(item.id)
+    sets.swapIds.delete(item.id)
+    sets.stopIds.delete(item.id)
+    sets.openIds.delete(item.id)
+    sets.shutIds.delete(item.id)
+    sets.weakIds.delete(item.id)
+  }
+}
+
+// Spawned units join the persistent fall board: sets + dense grid +
+// the level-hold pin check when `level is hold` exists.
+export const registerSpawned = (
+  sets: MovementSets,
+  grid: CellIndex<Item>,
+  item: Item,
+  pinRules: Rule[] | null,
+  context: RuleMatchContext,
+  width: number,
+  height: number,
+): void => {
+  indexItem(sets, item)
+  stripItemBlockedProps(sets, item)
+  if (pinRules)
+    pinLevelHeldUnit(pinRules, context, item, width, height, sets)
+  const key = keyFor(item.x, item.y, width)
+  const list = grid.at(key)
+  if (list) list.push(item)
+  else grid.set(key, [item])
 }
 
 // Shared opening of a movement pass: collect the per-cell prop sets for
@@ -489,7 +557,7 @@ export const removeOne = (context: MoveCoreContext, item: Item): boolean => {
   // what makes it stop blocking.
 
   const cellKey = keyFor(item.x, item.y, context.width)
-  const cellItems = context.grid.get(cellKey) ?? []
+  const cellItems = context.grid.at(cellKey) ?? []
   context.grid.set(
     cellKey,
     cellItems.filter((other) => other.id !== item.id),
@@ -506,7 +574,7 @@ export const moveOne = (
   if (item.x === nx && item.y === ny) return false
 
   const oldKey = keyFor(item.x, item.y, context.width)
-  const oldList = context.grid.get(oldKey) ?? []
+  const oldList = context.grid.at(oldKey) ?? []
   context.grid.set(
     oldKey,
     oldList.filter((other) => other.id !== item.id),
@@ -518,8 +586,8 @@ export const moveOne = (
   // push deltas.
   if (!context.passMoved.has(item.id)) {
     context.passOrigins.set(item.id, oldKey)
-    const departed = context.passDeparted.get(oldKey)
-    if (departed === undefined) context.passDeparted.set(oldKey, [item])
+    const departed = context.passDeparted.at(oldKey)
+    if (departed === null) context.passDeparted.set(oldKey, [item])
     else departed.push(item)
   }
 
@@ -527,7 +595,7 @@ export const moveOne = (
   item.y = ny
 
   const newKey = keyFor(nx, ny, context.width)
-  const newList = context.grid.get(newKey) ?? []
+  const newList = context.grid.at(newKey) ?? []
   newList.push(item)
   context.grid.set(newKey, newList)
   context.passMoved.add(item.id)
@@ -615,7 +683,7 @@ export const getLiveCellItems = (
   y: number,
 ): Item[] => {
   if (!inBounds(context, x, y)) return NO_ITEMS
-  const list = context.grid.get(keyFor(x, y, context.width)) ?? NO_ITEMS
+  const list = context.grid.at(keyFor(x, y, context.width)) ?? NO_ITEMS
   // Callers only read the result, so the live list can be shared whenever
   // nothing has been removed yet — which is most queries.
   if (!context.removed.size) return list

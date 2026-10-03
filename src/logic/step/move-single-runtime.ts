@@ -68,8 +68,8 @@ export const createSingleMoveRuntime = (
     const occupants = getLiveCellItems(context, x, y).filter(
       (target) => !context.passMoved.has(target.id),
     )
-    const departed = context.passDeparted.get(keyFor(x, y, context.width))
-    if (departed === undefined) return occupants
+    const departed = context.passDeparted.at(keyFor(x, y, context.width))
+    if (departed === null) return occupants
     for (const target of departed) {
       if (
         context.passMoved.has(target.id) &&

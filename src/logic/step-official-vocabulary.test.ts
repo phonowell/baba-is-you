@@ -903,6 +903,31 @@ test('step HOLD carries riders sharing the holder cell', () => {
   assert.equal(findObject(result.state, 'rock')?.x, 2)
 })
 
+test('step FALL frees a carried rider cell for a trailing faller', () => {
+  // Column: rock (0,0) over a baba+keke stack (0,1). baba is hold+fall
+  // and drops to the floor carrying keke; rock is fall — pass 1 the
+  // stack blocks it, pass 2 the vacated cell must read empty so rock
+  // falls through and lands on the stack. A stale cell index would
+  // leave keke's ghost at (0,1) and keep rock pinned at the top.
+  const level: LevelData = {
+    title: 'fall-hold-rider-cell',
+    width: 7,
+    height: 5,
+    items: [
+      createItem(1, 'rock', 0, 0, false),
+      createItem(2, 'baba', 0, 1, false),
+      createItem(3, 'keke', 0, 1, false),
+      ...ruleRow(10, 0, ['baba', 'is', 'hold', 'and', 'fall'], 2),
+      ...ruleRow(20, 2, ['rock', 'is', 'fall'], 2),
+      ...ruleRow(30, 3, ['keke', 'is', 'push'], 2),
+    ],
+  }
+  const result = step(createInitialState(level, 0), null)
+  assert.equal(findObject(result.state, 'baba')?.y, 4)
+  assert.equal(findObject(result.state, 'keke')?.y, 4)
+  assert.equal(findObject(result.state, 'rock')?.y, 3)
+})
+
 test('step REVERSE flips the mover direction', () => {
   const level: LevelData = {
     title: 'reverse',

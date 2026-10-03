@@ -1,5 +1,6 @@
 import { resolveEmptyPropsByCell } from '../empty.js'
 
+import { CellIndex } from '../helpers.js'
 import { hasProp, keyFor } from './shared.js'
 
 import type { RuleRuntime } from '../rule-runtime.js'
@@ -30,10 +31,10 @@ export const applyMore = (
   if (!sources.length) return { items, changed: false }
 
   const { width, height } = runtime
-  const byCell = new Map<number, Item[]>()
+  const byCell = new CellIndex<Item>(width * height)
   for (const item of items) {
     const key = keyFor(item.x, item.y, width)
-    const cell = byCell.get(key)
+    const cell = byCell.at(key)
     if (cell) cell.push(item)
     else byCell.set(key, [item])
   }
@@ -60,7 +61,7 @@ export const applyMore = (
       const ny = source.y + dy
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const key = keyFor(nx, ny, width)
-      const cell = byCell.get(key)
+      const cell = byCell.at(key)
       if (cell) {
         if (
           cell.some(
@@ -102,7 +103,7 @@ export const applyMore = (
       delete copy.teleported
       delete copy.originName
       spawned.push(copy)
-      const landed = byCell.get(key)
+      const landed = byCell.at(key)
       if (landed) landed.push(copy)
       else byCell.set(key, [copy])
     }

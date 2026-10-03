@@ -80,6 +80,31 @@ const sameItems = (before: Item[], after: Item[]): boolean => {
   }
   if (ordered) return true
 
+  // Item ids are unique per state (parse/spawn/transform allocate fresh
+  // ids), so the multiset comparison reduces to an id-keyed field diff —
+  // no signature strings. A duplicated id would break the reduction, so
+  // its observation falls back to the exact signature path.
+  const byId = new Map<number, Item>()
+  let duplicateId = false
+  for (const item of before) {
+    if (byId.has(item.id)) {
+      duplicateId = true
+      break
+    }
+    byId.set(item.id, item)
+  }
+  if (!duplicateId) {
+    for (const item of after) {
+      const prev = byId.get(item.id)
+      // delete() consumes the id: a duplicated id in `after` misses.
+      if (prev === undefined || !byId.delete(item.id) ||
+        !sameItemFields(prev, item)) {
+        return false
+      }
+    }
+    return true
+  }
+
   const counts = new Map<string, number>()
   for (const item of before) {
     const key = itemSignature(item)

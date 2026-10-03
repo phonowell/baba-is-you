@@ -1,4 +1,5 @@
 import {
+  CellIndex,
   fnvChar,
   fnvInt,
   fnvText,
@@ -29,7 +30,7 @@ export type EmptyMatchItem = {
 }
 
 export type EmptyMatchContext = {
-  byCell: Map<number, EmptyMatchItem[]>
+  byCell: CellIndex<EmptyMatchItem>
   groupMembers: GroupMembers
   height: number
   width: number
@@ -49,7 +50,7 @@ const itemsAt = (
   context: EmptyMatchContext,
   x: number,
   y: number,
-): EmptyMatchItem[] => context.byCell.get(keyFor(x, y, context.width)) ?? []
+): EmptyMatchItem[] => context.byCell.at(keyFor(x, y, context.width)) ?? []
 
 const emptyItemHasProp = (item: EmptyMatchItem, prop: string): boolean =>
   'props' in item &&
@@ -256,7 +257,8 @@ export const matchesEmptyCondition = (
       let matchers = context.withoutMatchers.get(cacheKey)
       if (matchers === undefined) {
         const collected = new Set<number>()
-        for (const list of context.byCell.values())
+        for (const list of context.byCell.cells) {
+          if (list === null) continue
           for (const item of list)
             if (
               matchesRuleObjectWord(
@@ -266,6 +268,7 @@ export const matchesEmptyCondition = (
               ) !== objectNegated
             )
               collected.add(item.id)
+        }
         matchers = collected
         context.withoutMatchers.set(cacheKey, matchers)
       }
@@ -365,7 +368,7 @@ export const toEmptyMatchContext = (
   width: number,
   height: number,
 ): EmptyMatchContext => ({
-  byCell: context.byCell as Map<number, EmptyMatchItem[]>,
+  byCell: context.byCell as unknown as CellIndex<EmptyMatchItem>,
   groupMembers: context.groupMembers,
   height,
   unitContext: context,

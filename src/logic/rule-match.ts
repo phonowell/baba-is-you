@@ -1,4 +1,5 @@
 import {
+  CellIndex,
   fnvChar,
   fnvInt,
   fnvText,
@@ -43,7 +44,7 @@ const isGroupMember = (
 }
 
 export type RuleMatchContext = {
-  byCell: Map<number, MatchItem[]>
+  byCell: CellIndex<MatchItem>
   groupMembers: GroupMembers
   height: number
   items: MatchItem[]
@@ -152,10 +153,10 @@ export const createRuleMatchContext = (
   height: number,
   extras?: { idle?: boolean | undefined; turn?: number | undefined },
 ): RuleMatchContext => {
-  const byCell = new Map<number, MatchItem[]>()
+  const byCell = new CellIndex<MatchItem>(width * height)
   for (const item of items) {
     const key = keyFor(item.x, item.y, width)
-    const list = byCell.get(key) ?? []
+    const list = byCell.at(key) ?? []
     list.push(item)
     byCell.set(key, list)
   }
@@ -226,7 +227,7 @@ const cellItems = (
   context: RuleMatchContext,
   x: number,
   y: number,
-): MatchItem[] => context.byCell.get(keyFor(x, y, context.width)) ?? []
+): MatchItem[] => context.byCell.at(keyFor(x, y, context.width)) ?? []
 
 const inBounds = (context: RuleMatchContext, x: number, y: number): boolean =>
   x >= 0 && y >= 0 && x < context.width && y < context.height
