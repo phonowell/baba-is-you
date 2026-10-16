@@ -83,6 +83,9 @@ wrangler 打包 `src/tools/deploy-worker.ts` 并上传 `release/` 全部文件�
 - Workers assets 对 `*.html` 做 canonical 重定向（`/x.html` → `/x`）。
   `ASSETS.fetch` 必须用无扩展名路径（`/baba-is-you`），否则 307 会把请求
   带出 `/baba/*` 路由，落到 zone 上别的站点。
+- 入口的缓存参数验收用 `/baba/?release=...`。裸 `/baba?query` 不匹配当前
+  精确根路由；普通 `/baba` 和 `/baba/` 均可用。线上身份应比较 bundle/payload
+  的实际字节或 SHA-256，不能仅凭页面壳或部署成功消息。
 - `release/` 中除 `.assetsignore` 排除项以外的文件都会上传；现有 sprite
   preview/zoom 调试 PNG 已排除。不要把私密或大文件放进去。
   本地预览产物在 `release-local/`，不会被上传。

@@ -177,9 +177,55 @@ the deployed UI, input, 3D startup, error state and disposal after publication.
   remain local. Existing sprite debug PNGs are retained but excluded from upload
   by `release/.assetsignore`.
 - Release verification: existing final lint/type/test/build evidence above remains
-  valid; deployment build, actual Worker publication and live artifact checks pending.
+  valid. `pnpm deploy` completed its production build and actual publication with
+  exit 0. Cloudflare's deployment list confirms the new version receives 100%.
 - Staged whitespace verification passes except the three original patch-context
   blank lines in the byte-preserved historical N8AO patch. Its SHA-256 remains
   `1a2720d54aee4dd7ca6ddbb6cac77ec1834ade71fc3a240627d5898c84931421`;
   the archive is intentionally not reformatted.
 - Target: Cloudflare Worker `baba`, `https://auvya.com/baba`.
+
+Published code commit: `dd68c9390783dd6a0b39e6d04e61c1aaacbb9867`, pushed
+normally to `origin/main` together with the six earlier local commits. Worker
+Version ID: `99857860-592c-4425-8089-1f7b2bf71a8c`.
+The deployment build uploads four runtime assets; the two retained sprite debug
+PNGs are excluded. Fresh live responses match local production files byte-for-byte:
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| HTML shell | 31,887 | `918bcce91cf2252387ad5f6bdd0c47d26c7533cacfd64a90360de23afa3814c4` |
+| Eager bundle | 231,969 | `3571170bf22dcdb197cb7e026a9fa3b4d002999f15aa6beed37b84a8486ac136` |
+| `board-3d-lazy-QLYTNMUT.js` | 173,950 | `348b5e96d44cb35d272d26fd04b8e7716e4a6747ac2a8a26ef2e848e542876f9` |
+| Golden payload | 8,714 | `77095f09142c9a72fc404eebdbafdcfd728c3e6887c7f7a3c4d4b1c22ba2191e` |
+
+Deployment artifacts differ from the earlier local HTML by the production host
+gate and packaging mode. These hashes prove delivery identity; they are not a
+new GPU timing run. Evidence: `tools-out/gpu6-deploy-assets.json` and
+`tools-out/gpu6-live-release.json`.
+
+Request-shape observation: `/baba`, `/baba/` and `/baba/?release=dd68c93`
+return the expected Worker response. Only bare `/baba?query` reached another
+route and returned 404; Python's earlier bare-root request returned 403. Fresh
+artifact verification used the matching trailing-slash route and same-origin
+asset headers. No production routing was broadened or changed.
+
+Independent production `pnpm cdp` acceptance passes: normal and trailing-slash
+entry return 200 with expected CSP, all four browser SHA-256 values match, menu
+opens Intro and the next level, right input advances turn 0→1 and undo returns
+to 0. Disposing removes the scene and later Enter creates no work. No JavaScript
+exception or console error occurred; an external analytics request reported
+`net::ERR_CONNECTION_CLOSED` without affecting the game.
+
+An early ready-state screenshot preceded entry settling and showed only floor
+and UI. Focused recheck after 1,200 ms shows Baba, flag, wall, rock, word blocks
+and shadows; a real move visibly changes position. This closes the screenshot
+concern without a source change. Startup was observed at tier 0 / cap 0.85 /
+1081×608; the focused visual recheck automatically reached tier 1 / cap 0.75 /
+954×537. This smoke is not an online GPU timing remeasurement or a constant-tier
+visual acceptance at 0.85.
+
+Evidence: `tools-out/gpu6-online-acceptance.{txt,json}`,
+`gpu6-online-intro-settled.png` and `gpu6-online-intro-moved.png`.
+The verifier's owned browser processes are zero and its temporary profile is
+removed. No code repair or second deployment was needed. The release-evidence
+follow-up changes documentation only; the deployed code remains `dd68c93`.
