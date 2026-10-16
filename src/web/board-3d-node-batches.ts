@@ -71,11 +71,14 @@ type CardBatch = {
   key: string
   mesh: InstancedMesh
   free: number[]
+  occupied: Set<number>
   highWater: number
   // Dirty slot range pending upload: Infinity/-1 means clean. Fresh
   // buffers start fully dirty so their first flush uploads everything.
   writeMin: number
   writeMax: number
+  attributeMin: number
+  attributeMax: number
   // Plate batches (`plate|<castShadow>`) are the shared atlas draw: every
   // text card lands here regardless of spec, carrying its own aCell +
   // aTint per instance instead of a per-spec material.
@@ -126,8 +129,17 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
     batch.writeMax = Math.max(batch.writeMax, index)
   }
 
+  const markAttributeWrite = (batch: CardBatch, index: number): void => {
+    batch.attributeMin = Math.min(batch.attributeMin, index)
+    batch.attributeMax = Math.max(batch.attributeMax, index)
+  }
+
   const growBatch = (batch: CardBatch): void => {
     const old = batch.mesh
+    // Three releases only the attributes still attached at dispose time.
+    // Retire the owned clone's GPU buffers before replacing its selectors;
+    // reusing the geometry uploads its new storage on the next draw.
+    if (batch.plate || batch.frame) old.geometry.dispose()
     const capacity = old.instanceMatrix.count * 2
     const next = new InstancedMesh(old.geometry, old.material, capacity)
     next.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -141,6 +153,8 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
     // range dirty so the flush's partial-upload path covers it.
     batch.writeMin = 0
     batch.writeMax = capacity - 1
+    batch.attributeMin = 0
+    batch.attributeMax = capacity - 1
     // Descending push keeps pop() allocating the lowest free index, so
     // highWater stays compact instead of jumping to the new capacity.
     for (let i = capacity - 1; i >= old.instanceMatrix.count; i -= 1) {
@@ -189,6 +203,7 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
     if (batch.free.length === 0) growBatch(batch)
     const index = batch.free.pop()
     if (index === undefined) throw new Error('unreachable')
+    batch.occupied.add(index)
     batch.highWater = Math.max(batch.highWater, index + 1)
     batch.mesh.count = batch.highWater
     markWrite(batch, index)
@@ -200,6 +215,22 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
         batch.mesh.setMatrixAt(index, ZERO_MATRIX)
         markWrite(batch, index)
         batch.free.push(index)
+        batch.occupied.delete(index)
+        // Zero scaling still runs the vertex shader for every submitted
+        // instance. Drop vacant tail slots from the draw, retaining holes
+        // below live slots and all storage for later reuse.
+        while (batch.highWater > 0 && !batch.occupied.has(batch.highWater - 1)) {
+          batch.highWater -= 1
+        }
+        batch.mesh.count = batch.highWater
+        if (batch.highWater === 0) {
+          // A new board should fill from slot zero even if the previous
+          // board released its slots in ascending order.
+          batch.free.length = 0
+          for (let i = batch.mesh.instanceMatrix.count - 1; i >= 0; i -= 1) {
+            batch.free.push(i)
+          }
+        }
       },
     }
   }
@@ -240,10 +271,13 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
       key,
       mesh,
       free: [],
+      occupied: new Set(),
       highWater: 0,
       // Fresh buffer: the first flush uploads the whole range once.
       writeMin: 0,
       writeMax: INITIAL_CAPACITY - 1,
+      attributeMin: 0,
+      attributeMax: INITIAL_CAPACITY - 1,
     }
     if (plate) {
       batch.plate = true
@@ -318,7 +352,7 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
             [plate.tint.r, plate.tint.g, plate.tint.b],
             slot.index * 3,
           )
-          markWrite(batch, slot.index)
+          markAttributeWrite(batch, slot.index)
           slot.specKey = node.specKey
         }
       }
@@ -327,7 +361,7 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
       // it too — slot.frameIx starts undefined).
       if (batch.frame && slot.frameIx !== node.frameIndex) {
         batch.frame.setX(slot.index, node.frameIndex)
-        markWrite(batch, slot.index)
+        markAttributeWrite(batch, slot.index)
         slot.frameIx = node.frameIndex
       }
       // A settled node keeps last tick's matrix; only posed/migrated
@@ -355,20 +389,26 @@ export const createEntityBatches = (parent: Group): EntityBatches => {
       }
     }
     for (const batch of batches.values()) {
-      if (batch.writeMin > batch.writeMax) continue
-      const count = batch.writeMax - batch.writeMin + 1
-      batch.mesh.instanceMatrix.addUpdateRange(batch.writeMin * 16, count * 16)
-      batch.mesh.instanceMatrix.needsUpdate = true
-      // The instanced attributes cover the same slot range as the matrix
-      // buffer — one dirty span drives all three uploads.
-      batch.cell?.addUpdateRange(batch.writeMin * 2, count * 2)
-      batch.tint?.addUpdateRange(batch.writeMin * 3, count * 3)
-      batch.frame?.addUpdateRange(batch.writeMin, count)
-      if (batch.cell) batch.cell.needsUpdate = true
-      if (batch.tint) batch.tint.needsUpdate = true
-      if (batch.frame) batch.frame.needsUpdate = true
-      batch.writeMin = Infinity
-      batch.writeMax = -1
+      if (batch.writeMin <= batch.writeMax) {
+        const count = batch.writeMax - batch.writeMin + 1
+        batch.mesh.instanceMatrix.addUpdateRange(batch.writeMin * 16, count * 16)
+        batch.mesh.instanceMatrix.needsUpdate = true
+        batch.writeMin = Infinity
+        batch.writeMax = -1
+      }
+      // Pose changes only upload matrices; sprite/spec changes only
+      // upload their selectors. These advance on different clocks.
+      if (batch.attributeMin <= batch.attributeMax) {
+        const count = batch.attributeMax - batch.attributeMin + 1
+        batch.cell?.addUpdateRange(batch.attributeMin * 2, count * 2)
+        batch.tint?.addUpdateRange(batch.attributeMin * 3, count * 3)
+        batch.frame?.addUpdateRange(batch.attributeMin, count)
+        if (batch.cell) batch.cell.needsUpdate = true
+        if (batch.tint) batch.tint.needsUpdate = true
+        if (batch.frame) batch.frame.needsUpdate = true
+        batch.attributeMin = Infinity
+        batch.attributeMax = -1
+      }
     }
     return castersChanged
   }
@@ -417,6 +457,8 @@ export const createShadowBatch = (
     depthWrite: false,
     alphaTest: ENTITY_SHADOW_ALPHA_TEST,
     side: DoubleSide,
+    // Coplanar quads need no separate back/front transparency passes.
+    forceSinglePass: true,
   })
   patchInstancedOpacity(material, 'board3d-shadow-batch')
 
@@ -436,6 +478,7 @@ export const createShadowBatch = (
   parent.add(mesh)
 
   const free: number[] = []
+  const occupied = new Set<number>()
   for (let i = INITIAL_CAPACITY - 1; i >= 0; i -= 1) free.push(i)
   let highWater = 0
   // Dirty slot range pending upload — the fresh buffer starts fully
@@ -450,6 +493,9 @@ export const createShadowBatch = (
 
   const grow = (): void => {
     const old = mesh
+    // This renderer owns the shared shadow quad. Release the old opacity
+    // buffer while it is still attached, before replacing the attribute.
+    geometry.dispose()
     const capacity = old.instanceMatrix.count * 2
     const next = new InstancedMesh(geometry, material, capacity)
     next.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -484,6 +530,7 @@ export const createShadowBatch = (
     if (free.length === 0) grow()
     const index = free.pop()
     if (index === undefined) throw new Error('unreachable')
+    occupied.add(index)
     highWater = Math.max(highWater, index + 1)
     mesh.count = highWater
     markWrite(index)
@@ -498,6 +545,13 @@ export const createShadowBatch = (
         opacity.setX(index, 0)
         markWrite(index)
         free.push(index)
+        occupied.delete(index)
+        while (highWater > 0 && !occupied.has(highWater - 1)) highWater -= 1
+        mesh.count = highWater
+        if (highWater === 0) {
+          free.length = 0
+          for (let i = mesh.instanceMatrix.count - 1; i >= 0; i -= 1) free.push(i)
+        }
       },
     }
   }
@@ -541,6 +595,9 @@ export const createShadowBatch = (
     parent.remove(mesh)
     mesh.dispose()
     material.dispose()
+    // The factory disposes this quad too, but removing the attribute first
+    // would hide its GPU buffer from Three's geometry-dispose listener.
+    geometry.dispose()
     geometry.deleteAttribute('aOpacity')
   }
 

@@ -18,13 +18,6 @@ export type ClayPreset = {
     radius: number
     threshold: number
   }
-  ao: {
-    radius: number
-    intensity: number
-    distanceFalloff: number
-    halfRes: boolean
-    samples: number
-  }
   grade: {
     vignetteStrength: number
     vignetteOffset: number
@@ -152,13 +145,6 @@ export const CLAY_PRESET: ClayPreset = {
     strength: 0.34,
     radius: 0.5,
     threshold: 0.82,
-  },
-  ao: {
-    radius: 0.5,
-    intensity: 3.0,
-    distanceFalloff: 0.6,
-    halfRes: true,
-    samples: 8,
   },
   grade: {
     vignetteStrength: 0.08,

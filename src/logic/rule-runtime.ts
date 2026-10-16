@@ -26,15 +26,6 @@ export type RuleBuckets = {
   follow: Rule[]
   mimic: Rule[]
   play: Rule[]
-  // `isProperty` re-indexed for per-item evaluation in `applyProperties`:
-  // concrete non-negated subjects keyed by name, non-negated `text`
-  // subject rules (only text entities can match), and everything else —
-  // special subjects `all`/`group` plus every negated subject —
-  // in `propertyWildcard`. Evaluation order across buckets is irrelevant:
-  // the yes/no sets dedupe and vetoes apply afterwards.
-  propertyBySubject: Map<string, Rule[]>
-  propertyText: Rule[]
-  propertyWildcard: Rule[]
   // `level is …` property rules (positive subject only — the level entity
   // can never be negated into existence). Movement, interactions, win and
   // scroll checks all resolve level props; keeping them in a bucket turns
@@ -64,11 +55,6 @@ export type RuleRuntime = {
   width: number
 }
 
-// Subject words matching more than a single entity name. `level` and
-// `empty` stay in the by-name index: `level` only matches items literally
-// named `level`, and `empty` never matches an item at all.
-const WILDCARD_SUBJECT_WORDS = new Set(['all', 'group', 'group2', 'group3'])
-
 const createRuleBuckets = (rules: Rule[]): RuleBuckets => {
   const buckets: RuleBuckets = {
     eat: [],
@@ -81,9 +67,6 @@ const createRuleBuckets = (rules: Rule[]): RuleBuckets => {
     follow: [],
     mimic: [],
     play: [],
-    propertyBySubject: new Map(),
-    propertyText: [],
-    propertyWildcard: [],
     level: [],
   }
 
@@ -95,14 +78,6 @@ const createRuleBuckets = (rules: Rule[]): RuleBuckets => {
       )
         buckets.level.push(rule)
       buckets.isProperty.push(rule)
-      if (rule.subjectNegated || WILDCARD_SUBJECT_WORDS.has(rule.subject))
-        buckets.propertyWildcard.push(rule)
-      else if (rule.subject === 'text') buckets.propertyText.push(rule)
-      else {
-        const list = buckets.propertyBySubject.get(rule.subject) ?? []
-        list.push(rule)
-        buckets.propertyBySubject.set(rule.subject, list)
-      }
     } else if (rule.kind === 'is-transform' || rule.kind === 'become')
       buckets.isTransform.push(rule)
     else if (rule.kind === 'has') buckets.has.push(rule)

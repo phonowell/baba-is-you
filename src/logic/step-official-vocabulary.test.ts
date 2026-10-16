@@ -1169,6 +1169,35 @@ test('step EMPTY IS YOU + EMPTY IS SWAP trades places with occupants', () => {
   assert.equal(findObject(result.state, 'baba')?.x, 0)
 })
 
+test('step conditional reversed EMPTY control works without a real YOU unit', () => {
+  const level: LevelData = {
+    title: 'conditional-empty-you-reverse',
+    width: 8,
+    height: 6,
+    items: [
+      createItem(1, 'baba', 3, 2, false),
+      createItem(2, 'rock', 5, 2, false),
+      ...ruleRow(3, 0, ['empty', 'near', 'rock', 'is', 'you']),
+      ...ruleRow(8, 4, ['empty', 'is', 'reverse']),
+      ...ruleRow(11, 5, ['baba', 'is', 'push']),
+    ],
+  }
+  const before = createInitialState(level, 0)
+  const snapshot = structuredClone(before)
+  // The empty cell at (4,2) is near rock and pushes left on right input.
+  const active = step(before, 'right')
+  assert.equal(findObject(active.state, 'baba')?.x, 2)
+  assert.deepEqual(before, snapshot)
+
+  const noRock = createInitialState({
+    ...level,
+    items: level.items.filter((item) => item.id !== 2),
+  }, 0)
+  const inactive = step(noRock, 'right')
+  assert.equal(findObject(inactive.state, 'baba')?.x, 3)
+  assert.equal(inactive.changed, false)
+})
+
 test('step EMPTY IS MOVE pushes units in the emptydir direction', () => {
   const level: LevelData = {
     title: 'empty-move',

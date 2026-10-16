@@ -129,6 +129,7 @@ test('board-3d batches free released slots for reuse', () => {
   node2.cardSlot?.release()
   node2.cardSlot = null
   nodes.delete(2)
+  assert.equal(mesh.count, 1)
 
   const node3 = createEntityNode(deps, item(3, 'rock', []), 0)
   nodes.set(3, node3)
@@ -136,6 +137,67 @@ test('board-3d batches free released slots for reuse', () => {
   // The freed slot is recycled before growing the water line.
   assert.equal(node3.cardSlot?.index, index)
   assert.equal(mesh.count, 2)
+})
+
+test('board-3d batches stop submitting vacant tail instances and reuse grown storage', () => {
+  const entityGroup = new Group()
+  const deps = createDeps(entityGroup)
+  const batches = createEntityBatches(entityGroup)
+  const shadows = createShadowBatch(entityGroup, deps.shadowGeometry, deps.shadowTexture)
+  const nodes = new Map<number, EntityNode>()
+  for (let id = 0; id < 70; id += 1) {
+    nodes.set(id, createEntityNode(deps, item(id, 'rock', []), 0))
+  }
+  batches.flush(nodes, null)
+  shadows.flush(nodes, null)
+  const card = instancedMeshes(entityGroup).find((mesh) => mesh !== shadows.warmupMesh)
+  assert.ok(card)
+  const release = (id: number): void => {
+    const node = nodes.get(id)
+    assert.ok(node)
+    node.cardSlot?.release()
+    node.shadowSlot?.release()
+    nodes.delete(id)
+  }
+  for (let id = 1; id < 69; id += 1) release(id)
+  // Interior holes must not truncate the still-live high slot.
+  assert.equal(card.count, 70)
+  assert.equal(shadows.warmupMesh.count, 70)
+  release(69)
+  assert.equal(card.count, 1)
+  assert.equal(shadows.warmupMesh.count, 1)
+  release(0)
+  assert.equal(card.count, 0)
+  assert.equal(shadows.warmupMesh.count, 0)
+
+  const next = createEntityNode(deps, item(100, 'rock', []), 0)
+  nodes.set(100, next)
+  batches.flush(nodes, new Set())
+  shadows.flush(nodes, new Set())
+  assert.equal(next.cardSlot?.index, 0)
+  assert.equal(next.shadowSlot?.index, 0)
+  assert.equal(card.count, 1)
+  assert.equal(shadows.warmupMesh.count, 1)
+  assert.equal(card.instanceMatrix.count, 128)
+  assert.equal(shadows.warmupMesh.instanceMatrix.count, 128)
+  // Normal board teardown releases in slot order. Reuse must still start
+  // at zero instead of restoring the previous board's historical count.
+  for (let id = 101; id < 104; id += 1) {
+    nodes.set(id, createEntityNode(deps, item(id, 'rock', []), 0))
+  }
+  batches.flush(nodes, null)
+  shadows.flush(nodes, null)
+  for (const id of nodes.keys()) release(id)
+  const replacement = createEntityNode(deps, item(200, 'rock', []), 0)
+  nodes.set(200, replacement)
+  batches.flush(nodes, null)
+  shadows.flush(nodes, null)
+  assert.equal(replacement.cardSlot?.index, 0)
+  assert.equal(replacement.shadowSlot?.index, 0)
+  assert.equal(card.count, 1)
+  assert.equal(shadows.warmupMesh.count, 1)
+  batches.dispose()
+  shadows.dispose()
 })
 
 test('board-3d shadow batch writes opacity per slot and zeroes hidden shadows', () => {
@@ -162,6 +224,9 @@ test('board-3d shadow batch writes opacity per slot and zeroes hidden shadows', 
   const draws = instancedMeshes(entityGroup)
   assert.equal(draws.length, 1)
   assert.equal(draws[0]?.count, 2)
+  const material = draws[0]?.material
+  assert.ok(material && !Array.isArray(material))
+  assert.equal(material.forceSinglePass, true)
   const opacity = deps.shadowGeometry.getAttribute('aOpacity')
   assert.ok(opacity)
   const near = (index: number, expected: number) =>
@@ -225,6 +290,55 @@ test('board-3d batches grow capacity and keep matrices through rebuild', () => {
   assert.equal(matrix.array[index5 * 16 + 12], 5)
 })
 
+test('board-3d batch growth releases selectors before replacing their GPU storage', () => {
+  const entityGroup = new Group()
+  const deps = createDeps(entityGroup)
+  deps.getVisual = () => ({
+    ...stubVisual(),
+    plate: { origin: new Float32Array([0, 0]), tint: new Color(0xff0000) },
+  })
+  const batches = createEntityBatches(entityGroup)
+  const shadows = createShadowBatch(entityGroup, deps.shadowGeometry, deps.shadowTexture)
+  const nodes = new Map<number, EntityNode>()
+  for (let id = 0; id < 64; id += 1) {
+    nodes.set(id, createEntityNode(deps, item(id, 'rock', []), 0))
+  }
+  batches.flush(nodes, null)
+  shadows.flush(nodes, null)
+  const card = instancedMeshes(entityGroup).find((mesh) => mesh !== shadows.warmupMesh)
+  assert.ok(card)
+  const oldCell = card.geometry.getAttribute('aCell')
+  const oldTint = card.geometry.getAttribute('aTint')
+  const oldOpacity = deps.shadowGeometry.getAttribute('aOpacity')
+  const retired: unknown[] = []
+  card.geometry.addEventListener('dispose', () => {
+    retired.push(card.geometry.getAttribute('aCell'), card.geometry.getAttribute('aTint'))
+  })
+  deps.shadowGeometry.addEventListener('dispose', () => {
+    retired.push(deps.shadowGeometry.getAttribute('aOpacity'))
+  })
+  let sharedDisposals = 0
+  const onSharedDispose = (): void => { sharedDisposals += 1 }
+  cardGeometry.addEventListener('dispose', onSharedDispose)
+
+  nodes.set(64, createEntityNode(deps, item(64, 'rock', []), 0))
+  batches.flush(nodes, null)
+  shadows.flush(nodes, null)
+  assert.deepEqual(retired, [oldCell, oldTint, oldOpacity])
+  assert.notEqual(card.geometry.getAttribute('aCell'), oldCell)
+  assert.notEqual(card.geometry.getAttribute('aTint'), oldTint)
+  assert.notEqual(deps.shadowGeometry.getAttribute('aOpacity'), oldOpacity)
+
+  retired.length = 0
+  const currentOpacity = deps.shadowGeometry.getAttribute('aOpacity')
+  shadows.dispose()
+  assert.deepEqual(retired, [currentOpacity])
+  assert.equal(deps.shadowGeometry.getAttribute('aOpacity'), undefined)
+  batches.dispose()
+  assert.equal(sharedDisposals, 0)
+  cardGeometry.removeEventListener('dispose', onSharedDispose)
+})
+
 test('board-3d plate nodes share one batch and write per-instance attrs', () => {
   const entityGroup = new Group()
   const plateGeometry = new PlaneGeometry(0.88, 0.88)
@@ -260,12 +374,23 @@ test('board-3d plate nodes share one batch and write per-instance attrs', () => 
   assert.equal(draws[0]?.count, 3)
   const cell = draws[0]?.geometry.getAttribute('aCell')
   const tint = draws[0]?.geometry.getAttribute('aTint')
-  assert.ok(cell && tint)
+  assert.ok(cell instanceof BufferAttribute && tint instanceof BufferAttribute)
   const slotOf = (id: number) => nodes.get(id)?.cardSlot?.index ?? -1
   assert.equal(cell.array[slotOf(1) * 2], 768)
   assert.equal(cell.array[slotOf(2) * 2], 1792)
   assert.equal(cell.array[slotOf(3) * 2], 768)
   assert.equal(tint.array[slotOf(1) * 3], 1)
+
+  // A pose tick must not upload unchanged atlas data alongside matrices.
+  const matrixVersion = draws[0]?.instanceMatrix.version ?? -1
+  const cellVersion = cell.version
+  const tintVersion = tint.version
+  const node1 = nodes.get(1)
+  assert.ok(node1)
+  batches.flush(nodes, new Set([node1]))
+  assert.equal(draws[0]?.instanceMatrix.version, matrixVersion + 1)
+  assert.equal(cell.version, cellVersion)
+  assert.equal(tint.version, tintVersion)
 
   // A plate spec swap keeps the slot but rewrites the atlas attributes —
   // and the caster set is untouched, so the shadow map stays put.
@@ -274,9 +399,12 @@ test('board-3d plate nodes share one batch and write per-instance attrs', () => 
   node2.specKey = 'plate:baba'
   node2.plate = { origin: new Float32Array([768, 0]), tint: new Color(0xff0000) }
   const slotBefore = node2.cardSlot?.index
-  assert.equal(batches.flush(nodes, null), false)
+  assert.equal(batches.flush(nodes, new Set()), false)
   assert.equal(node2.cardSlot?.index, slotBefore)
   assert.equal(cell.array[slotOf(2) * 2], 768)
+  assert.equal(draws[0]?.instanceMatrix.version, matrixVersion + 1)
+  assert.equal(cell.version, cellVersion + 1)
+  assert.equal(tint.version, tintVersion + 1)
 })
 
 test('board-3d plate nodes migrate out of and back into the shared batch', () => {
@@ -357,19 +485,23 @@ test('board-3d merged-frame batches keep all animation frames in one draw', () =
   assert.equal(mesh.count, 2)
   assert.ok(mesh.geometry.getAttribute('aFrameIx'))
   const aFrame = mesh.geometry.getAttribute('aFrame')
-  assert.ok(aFrame)
+  assert.ok(aFrame instanceof BufferAttribute)
   assert.ok(mesh.customDepthMaterial)
 
   const node1 = nodes.get(1)
   const node2 = nodes.get(2)
   assert.ok(node1 && node2)
+  const matrixVersion = mesh.instanceMatrix.version
+  const frameVersion = aFrame.version
   node2.frameIndex = 2
   // Frame advance is an attribute rewrite, not a migration: the caster
   // set is untouched so the shadow map stays put.
-  assert.equal(batches.flush(nodes, null), false)
+  assert.equal(batches.flush(nodes, new Set()), false)
   assert.equal(instancedMeshes(entityGroup).length, 1)
   assert.equal(aFrame.getX(node2.cardSlot?.index ?? -1), 2)
   assert.equal(aFrame.getX(node1.cardSlot?.index ?? -1), 0)
+  assert.equal(mesh.instanceMatrix.version, matrixVersion)
+  assert.equal(aFrame.version, frameVersion + 1)
 
   batches.dispose()
 })

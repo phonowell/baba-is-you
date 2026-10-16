@@ -13,7 +13,7 @@ import {
 } from './voxel.js'
 
 import type { PixelFrame } from './types.js'
-import type { VoxelVolumeBuildOptions } from './voxel.js'
+import type { VoxelVolumeArgs, VoxelVolumeBuildOptions } from './voxel.js'
 
 const SHADE = { front: 1, top: 1.2, side: 0.7, bottom: 0.5, back: 0.35 }
 
@@ -39,19 +39,17 @@ test('voxel soup emits all six faces of a single cube', () => {
   assert.equal(quadCount(soup), 6)
 })
 
-test('voxel soup culls interior faces inside a solid 2x2x2 block', () => {
+test('voxel soup merges a solid 2x2x2 block into six exterior rectangles', () => {
   const soup = voxelVolumeSoup(
     { frame: block2x2, palette: PALETTE, volume: { backSlices: [block2x2] } },
     options(),
   )
-  // 8 corner voxels x 3 exposed faces each
-  assert.equal(quadCount(soup), 24)
+  assert.equal(quadCount(soup), 6)
 })
 
 test('voxel soup keeps boundary-only side walls on a flat layer', () => {
   const soup = voxelVolumeSoup({ frame: block2x2, palette: PALETTE }, options())
-  // 4 front + 4 back + 8 perimeter edges (interior edges culled)
-  assert.equal(quadCount(soup), 16)
+  assert.equal(quadCount(soup), 6)
 })
 
 test('voxel soup culls contact faces between stacked layers', () => {
@@ -59,8 +57,7 @@ test('voxel soup culls contact faces between stacked layers', () => {
     { frame: singleCell, palette: PALETTE, volume: { backSlices: [singleCell] } },
     options(),
   )
-  // 2 voxels: 1 front + 1 back + 4 sides each
-  assert.equal(quadCount(soup), 10)
+  assert.equal(quadCount(soup), 6)
 })
 
 test('voxel soup keeps holes open through a hollow ring', () => {
@@ -70,8 +67,8 @@ test('voxel soup keeps holes open through a hollow ring', () => {
     { frame: ring3x3, palette: PALETTE },
     options({ drawX: 0, drawY: 0, texel, frameFrontZ }),
   )
-  // 8 cells: 8 front + 8 back + 12 outer + 4 inner edges
-  assert.equal(quadCount(soup), 32)
+  // Four front/back rectangles, four outer walls and four hole walls.
+  assert.equal(quadCount(soup), 16)
   // The hole cell is grid (1,1): world x in [1,2], y in [-2,-1]. No back-face
   // vertex may sit strictly inside that rect, or the hole would be plugged.
   const zBack = frameFrontZ - texel
@@ -82,6 +79,85 @@ test('voxel soup keeps holes open through a hollow ring', () => {
     if (z !== zBack) continue
     const insideHole = x > 1 && x < 2 && y > -2 && y < -1
     assert.equal(insideHole, false, `back vertex inside hole at ${x},${y}`)
+  }
+})
+
+test('voxel rectangles preserve every colored exterior unit face and outward winding', () => {
+  const palette = { a: '#808080', b: '#4080c0', c: '#c04080' }
+  const samples: VoxelVolumeArgs[] = [
+    { frame: ['aab', 'a.b', 'ccb'], palette },
+    {
+      frame: ['aaa', 'a.a', 'aaa'],
+      palette,
+      volume: {
+        frontSlices: [['b.b', '.b.', 'b.b']],
+        backSlices: [['aaa', 'a.a', 'aaa'], ['.c.', 'ccc', '.c.']],
+      },
+      overlays: [{ frame: ['cc', 'c.'], palette, dx: -1, dy: -1 }],
+    },
+    { frame: ['ab', 'ba'], palette, volume: { frame: ['.a.', 'bbb'], backSlices: [['aaa']] } },
+  ]
+  // This reference enumerates each voxel's six neighbors, independently of
+  // rectangle grouping. Expanding emitted rectangles back to unit faces also
+  // detects overlaps, sealed holes, color bleeding and wrong-depth merges.
+  for (const [sampleIndex, sample] of samples.entries()) {
+    const outlineColor = sampleIndex === 0 ? '#101010' : undefined
+    const cells = buildVolumeCells(sample, outlineColor)
+    const decoded = [...cells].map(([key, color]) => ({
+      position: [(key % 2048) - 512, Math.floor(key / 2048) % 2048 - 512, Math.floor(key / 4194304) - 128],
+      color,
+    }))
+    const occupied = new Set(decoded.map(({ position }) => position.join(',')))
+    const expected: string[] = []
+    const faceKey = (center: number[], normal: number[], color: number[]) =>
+      `${center.join(',')}:${normal.join(',')}:${color.join(',')}`
+    for (const { position, color } of decoded) {
+      for (let axis = 0; axis < 3; axis += 1) {
+        for (const sign of [-1, 1]) {
+          const neighbor = [...position]
+          neighbor[axis] = neighbor[axis]! + sign
+          if (occupied.has(neighbor.join(','))) continue
+          const normal = [0, 0, 0]
+          normal[axis] = axis === 0 ? sign : -sign
+          const center = [position[0]! + 0.5, -position[1]! - 0.5, -position[2]! - 0.5]
+          center[axis] = center[axis]! + normal[axis]! / 2
+          const shade = axis === 0 ? SHADE.side : axis === 1
+            ? sign < 0 ? SHADE.top : SHADE.bottom
+            : sign < 0 ? SHADE.front : SHADE.back
+          expected.push(faceKey(center, normal, color.map((channel) => Math.min(1, channel * shade))))
+        }
+      }
+    }
+    const soup = voxelVolumeSoup(sample, options({ drawX: 0, drawY: 0, frameFrontZ: 0, texel: 1, outlineColor }))
+    const actual: string[] = []
+    for (let first = 0; first < soup.positions.length; first += 12) {
+      const points = [0, 3, 6, 9].map((offset) => soup.positions.slice(first + offset, first + offset + 3))
+      const normal = soup.normals.slice(first, first + 3)
+      const color = soup.colors.slice(first, first + 3)
+      for (let offset = 3; offset < 12; offset += 3) {
+        assert.deepEqual(soup.normals.slice(first + offset, first + offset + 3), normal)
+        assert.deepEqual(soup.colors.slice(first + offset, first + offset + 3), color)
+      }
+      const a = points[0]!
+      const ab = points[1]!.map((value, axis) => value - a[axis]!)
+      const ac = points[2]!.map((value, axis) => value - a[axis]!)
+      const cross = [ab[1]! * ac[2]! - ab[2]! * ac[1]!, ab[2]! * ac[0]! - ab[0]! * ac[2]!, ab[0]! * ac[1]! - ab[1]! * ac[0]!]
+      assert.ok(cross.reduce((dot, value, axis) => dot + value * normal[axis]!, 0) > 0, 'outward triangle winding')
+      const axis = normal.findIndex((value) => value !== 0)
+      const u = (axis + 1) % 3
+      const v = (axis + 2) % 3
+      const low = [0, 1, 2].map((index) => Math.min(...points.map((point) => point[index]!)))
+      const high = [0, 1, 2].map((index) => Math.max(...points.map((point) => point[index]!)))
+      for (let x = low[u]!; x < high[u]!; x += 1) {
+        for (let y = low[v]!; y < high[v]!; y += 1) {
+          const center = [...low]
+          center[u] = x + 0.5
+          center[v] = y + 0.5
+          actual.push(faceKey(center, normal, color))
+        }
+      }
+    }
+    assert.deepEqual(actual.sort(), expected.sort(), `sample ${sampleIndex} exterior coverage`)
   }
 })
 

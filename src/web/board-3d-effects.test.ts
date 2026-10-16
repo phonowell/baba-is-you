@@ -52,6 +52,8 @@ test('board-3d effects draw every particle through one instanced batch', () => {
   const { fx, fxGroup, instanced } = createFx(() => 0.5)
 
   assert.equal(fxGroup.children.length, 1)
+  assert.ok(!Array.isArray(instanced.material))
+  assert.equal(instanced.material.forceSinglePass, true)
   fx.spawnPuff(1, 2, 0.1, ['#ff0000', '#00ff00'])
   assert.equal(instanced.count, SPAWN_PUFF_COUNT)
   // Colour and fade ride instanced attributes, not per-particle materials.

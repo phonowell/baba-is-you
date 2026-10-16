@@ -47,10 +47,9 @@ test('pixel sprite frames stay inside the grid and use declared palette keys', (
       )
       frame.forEach((row, ri) => {
         for (const ch of row) {
-          assert.ok(
-            ch === '.' || ch in sprite.palette,
-            `${name} frame ${fi} row ${ri}: undeclared char ${JSON.stringify(ch)}`,
-          )
+          if (ch !== '.' && !(ch in sprite.palette)) {
+            assert.fail(`${name} frame ${fi} row ${ri}: undeclared char ${JSON.stringify(ch)}`)
+          }
         }
       })
     })
@@ -80,10 +79,9 @@ test('pixel sprite volumes align with frames and use declared palette keys', () 
           )
           slice.forEach((row, ri) => {
             for (const ch of row) {
-              assert.ok(
-                ch === '.' || ch in sprite.palette,
-                `${name} volume ${vi} ${kind} slice ${si} row ${ri}: undeclared char ${JSON.stringify(ch)}`,
-              )
+              if (ch !== '.' && !(ch in sprite.palette)) {
+                assert.fail(`${name} volume ${vi} ${kind} slice ${si} row ${ri}: undeclared char ${JSON.stringify(ch)}`)
+              }
             }
           })
         })

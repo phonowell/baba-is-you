@@ -29,6 +29,26 @@ export const moveItems = (
   // exist for it.
   fallMode = false,
 ): { items: Item[]; moved: boolean } => {
+  // A player turn runs normal and reversed passes; usually one has no
+  // movers. Check before cloning the board, while retaining conditional
+  // EMPTY IS YOU movers even when no real unit has YOU.
+  if (!items.some(isMover)) {
+    if (isMovePhase || fallMode) return { items, moved: false }
+    const emptyProps = resolveEmptyPropsByCell(
+      runtime.rules,
+      items,
+      runtime.width,
+      runtime.height,
+      runtime.context,
+    )
+    let emptyYou = false
+    for (const props of emptyProps.values())
+      if (emptyMovesYou(props, reversePass)) {
+        emptyYou = true
+        break
+      }
+    if (!emptyYou) return { items, moved: false }
+  }
   const next = items.map((item) => ({ ...item }))
   const moved = moveItemsInPlace(
     next,
@@ -41,6 +61,15 @@ export const moveItems = (
   )
   return { items: moved ? next : items, moved }
 }
+
+const emptyMovesYou = (
+  props: ReadonlySet<string>,
+  reversePass: boolean,
+): boolean =>
+  reversePass === props.has('reverse') &&
+  !props.has('still') &&
+  !props.has('sleep') &&
+  hasYouLikeProp(props)
 
 // `work` is a caller-owned, already-cloned board mutated in place —
 // gravity keeps one across every fall step instead of re-cloning.
@@ -68,15 +97,12 @@ export const moveItemsInPlace = (
   // Like other movers it obeys only its own `empty is reverse`, so it
   // runs in the pass whose flipped flag matches; `still`/`sleep` are
   // per-cell too (conditional rules only apply where they hold).
-  const emptyMovesYou = (props: ReadonlySet<string>): boolean =>
-    reversePass === props.has('reverse') &&
-    !props.has('still') &&
-    !props.has('sleep') &&
-    hasYouLikeProp(props)
   const emptyYou =
     !isMovePhase &&
     !fallMode &&
-    Array.from(emptyPropsByCell.values()).some(emptyMovesYou)
+    Array.from(emptyPropsByCell.values()).some((props) =>
+      emptyMovesYou(props, reversePass),
+    )
   if (!items.some(isMover) && !emptyYou) return false
 
   const next = items
@@ -157,7 +183,7 @@ export const moveItemsInPlace = (
   if (emptyYou) {
     const [dx, dy] = MOVE_DELTAS[direction]
     for (const [key, props] of emptyPropsByCell) {
-      if (!emptyMovesYou(props)) continue
+      if (!emptyMovesYou(props, reversePass)) continue
       const x = key % width
       const y = (key - x) / width
       const tx = x + dx

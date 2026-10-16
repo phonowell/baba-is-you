@@ -21,12 +21,10 @@ export const BOARD3D_QUALITY_CONFIG = {
   TIER_COOLDOWN_MS: 900,
   // Ordered gentlest→strongest. Tier 0 is the authored preset: entries
   // below it only ever run on hardware that already failed to keep up.
-  // AO drops at tiers 1 and 2 so DPR=1 devices benefit before the final
-  // resolution/FPS drop. `msaa` halves HDR multisampling at tier 2.
   TIERS: [
-    { pixelRatioCap: 1.4, aoSamples: 8 },
-    { pixelRatioCap: 1.2, aoSamples: 6 },
-    { pixelRatioCap: 1.0, aoSamples: 4, msaa: 2 },
-    { pixelRatioCap: 0.85, aoSamples: 4, maxFps: 30 },
+    // Internal texels per CSS pixel; CSS layout and UI keep their own size.
+    { pixelRatioCap: 0.85 },
+    { pixelRatioCap: 0.75 },
+    { pixelRatioCap: 0.65, maxFps: 30 },
   ],
 } as const

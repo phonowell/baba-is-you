@@ -49,7 +49,6 @@ export const createBoard3dRendererFactoryDeps = () => {
     world,
     entityGroup,
     skyTexture,
-    aoPass,
   } = scene
 
   const shadowGeometry = new PlaneGeometry(
@@ -115,16 +114,10 @@ export const createBoard3dRendererFactoryDeps = () => {
 
   // Adaptive quality ladder: sustained sub-budget frame pacing (measured
   // across consecutive animating ticks inside the runtime) steps the
-  // pixel-ratio ceiling and AO samples down one tier at a time. Capable
+  // pixel-ratio ceiling down one tier at a time. Capable
   // devices never trip the EMA and keep the authored preset.
   const quality = createBoard3dQuality({
     setPixelRatioCap: viewController.setPixelRatioCap,
-    setAoSamples: (samples) => {
-      aoPass.configuration.aoSamples = samples
-    },
-    setMsaa: (samples) => {
-      composer.multisampling = samples
-    },
   })
 
   return {
@@ -240,6 +233,7 @@ export const createBoard3dRendererFactoryDeps = () => {
         composer,
         renderer,
         skyTexture,
+        lights: [leftLight, rightLight],
       }),
   }
 }

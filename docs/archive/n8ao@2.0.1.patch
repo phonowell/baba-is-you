@@ -1,0 +1,122 @@
+diff --git a/dist/N8AO.js b/dist/N8AO.js
+index a2a4d6ddeb97c717e1f9f4175ba1bd1414bdad25..96e3600d76362eb64c28b6bb53051cab52bbccad 100644
+--- a/dist/N8AO.js
++++ b/dist/N8AO.js
+@@ -2058,7 +2058,7 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
+     firstFrame() {
+         this.needsFrame = true;
+     }
+-    render(renderer, inputBuffer, outputBuffer) {
++    render(renderer, inputBuffer, outputBuffer, deltaTime, stencilTest = false) {
+         const xrEnabled = renderer.xr.enabled;
+         renderer.xr.enabled = false;
+         // Copy inputBuffer to outputBuffer
+@@ -2224,12 +2224,38 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
+                 this.effectCompositerQuad.material.uniforms["fogDensity"].value = this.scene.fog.density;
+             } else console.error(`Unsupported fog type ${this.scene.fog.constructor.name} in SSAOPass.`);
+         }
+-        renderer.setRenderTarget(/* this.renderToScreen ? null :
+-                 outputBuffer*/ this.outputTargetInternal);
+-        this.effectCompositerQuad.render(renderer);
+-        renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
+-        this.copyQuad.material.uniforms["tDiffuse"].value = this.outputTargetInternal.texture;
+-        this.copyQuad.render(renderer);
++        // Compatible offscreen targets can receive composition directly. Keep the
++        // copy route for screen encoding, aliasing and unusual composer targets.
++        const internal = this.outputTargetInternal;
++        const directOutput = !this.renderToScreen && outputBuffer && !stencilTest &&
++            outputBuffer.texture !== inputBuffer.texture &&
++            outputBuffer.width === internal.width && outputBuffer.height === internal.height &&
++            outputBuffer.texture.type === internal.texture.type &&
++            outputBuffer.texture.format === internal.texture.format &&
++            outputBuffer.texture.colorSpace === internal.texture.colorSpace &&
++            outputBuffer.texture.internalFormat === internal.texture.internalFormat &&
++            !outputBuffer.scissorTest && outputBuffer.viewport.equals(internal.viewport);
++        if (directOutput) {
++            const material = this.effectCompositerQuad.material;
++            const depthTest = material.depthTest;
++            const depthFunc = material.depthFunc;
++            // Match the old final copy's depth test against the composer's depth buffer.
++            material.depthTest = this.copyQuad.material.depthTest;
++            material.depthFunc = this.copyQuad.material.depthFunc;
++            try {
++                renderer.setRenderTarget(outputBuffer);
++                this.effectCompositerQuad.render(renderer);
++            } finally {
++                material.depthTest = depthTest;
++                material.depthFunc = depthFunc;
++            }
++        } else {
++            renderer.setRenderTarget(internal);
++            this.effectCompositerQuad.render(renderer);
++            renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
++            this.copyQuad.material.uniforms["tDiffuse"].value = internal.texture;
++            this.copyQuad.render(renderer);
++        }
+         if (this.debugMode) {
+             gl.endQuery(ext.TIME_ELAPSED_EXT);
+             $87431ee93b037844$var$checkTimerQuery(timerQuery, gl, this);
+diff --git a/src/N8AOPostPass.js b/src/N8AOPostPass.js
+index 9a58e4d2cd1e7f50ef02f70373217d9d3fbac1b2..ae1710836a9c5733ee6152b9aa413976baf42dc5 100644
+--- a/src/N8AOPostPass.js
++++ b/src/N8AOPostPass.js
+@@ -616,7 +616,7 @@ class N8AOPostPass extends Pass {
+     firstFrame() {
+         this.needsFrame = true;
+     }
+-    render(renderer, inputBuffer, outputBuffer) {
++    render(renderer, inputBuffer, outputBuffer, deltaTime, stencilTest = false) {
+             const xrEnabled = renderer.xr.enabled;
+             renderer.xr.enabled = false;
+ 
+@@ -812,18 +812,38 @@ class N8AOPostPass extends Pass {
+ 
+ 
+             }
+-            renderer.setRenderTarget(
+-                /* this.renderToScreen ? null :
+-                 outputBuffer*/
+-                this.outputTargetInternal
+-            );
+-            this.effectCompositerQuad.render(renderer);
+-            renderer.setRenderTarget(
+-                this.renderToScreen ? null :
+-                outputBuffer
+-            );
+-            this.copyQuad.material.uniforms["tDiffuse"].value = this.outputTargetInternal.texture;
+-            this.copyQuad.render(renderer);
++            // Compatible offscreen targets can receive composition directly. Keep the
++            // copy route for screen encoding, aliasing and unusual composer targets.
++            const internal = this.outputTargetInternal;
++            const directOutput = !this.renderToScreen && outputBuffer && !stencilTest &&
++                outputBuffer.texture !== inputBuffer.texture &&
++                outputBuffer.width === internal.width && outputBuffer.height === internal.height &&
++                outputBuffer.texture.type === internal.texture.type &&
++                outputBuffer.texture.format === internal.texture.format &&
++                outputBuffer.texture.colorSpace === internal.texture.colorSpace &&
++                outputBuffer.texture.internalFormat === internal.texture.internalFormat &&
++                !outputBuffer.scissorTest && outputBuffer.viewport.equals(internal.viewport);
++            if (directOutput) {
++                const material = this.effectCompositerQuad.material;
++                const depthTest = material.depthTest;
++                const depthFunc = material.depthFunc;
++                // Match the old final copy's depth test against the composer's depth buffer.
++                material.depthTest = this.copyQuad.material.depthTest;
++                material.depthFunc = this.copyQuad.material.depthFunc;
++                try {
++                    renderer.setRenderTarget(outputBuffer);
++                    this.effectCompositerQuad.render(renderer);
++                } finally {
++                    material.depthTest = depthTest;
++                    material.depthFunc = depthFunc;
++                }
++            } else {
++                renderer.setRenderTarget(internal);
++                this.effectCompositerQuad.render(renderer);
++                renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
++                this.copyQuad.material.uniforms["tDiffuse"].value = internal.texture;
++                this.copyQuad.render(renderer);
++            }
+             if (this.debugMode) {
+                 gl.endQuery(ext.TIME_ELAPSED_EXT);
+                 checkTimerQuery(timerQuery, gl, this);

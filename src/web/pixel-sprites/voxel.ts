@@ -213,8 +213,9 @@ export const buildVolumeCells = (
   return cells
 }
 
-// Surface emission: a voxel face is drawn only where the neighboring cell
-// is empty, so interior faces and contacts between layers stay culled.
+// Merge exposed faces only within one direction, plane and exact color.
+// Constant face normals/colors make each rectangle the same surface as its
+// unit quads; silhouettes, color boundaries and relief contacts stay intact.
 export const voxelVolumeSoup = (
   args: VoxelVolumeArgs,
   options: VoxelVolumeBuildOptions,
@@ -222,98 +223,88 @@ export const voxelVolumeSoup = (
   const soup: VoxelVertexSoup = { positions: [], normals: [], colors: [], indices: [] }
   const cells = buildVolumeCells(args, options.outlineColor)
   const { drawX, drawY, texel, frameFrontZ, shade } = options
+  type Axis = 0 | 1 | 2
+  const faces: {
+    axis: Axis
+    u: Axis
+    v: Axis
+    delta: number
+    normal: [number, number, number]
+    shade: number
+    reverse: boolean
+  }[] = [
+    { axis: 2, u: 0, v: 1, delta: -1, normal: [0, 0, 1], shade: shade.front, reverse: true },
+    { axis: 2, u: 0, v: 1, delta: 1, normal: [0, 0, -1], shade: shade.back, reverse: false },
+    { axis: 1, u: 0, v: 2, delta: -1, normal: [0, 1, 0], shade: shade.top, reverse: false },
+    { axis: 1, u: 0, v: 2, delta: 1, normal: [0, -1, 0], shade: shade.bottom, reverse: true },
+    { axis: 0, u: 1, v: 2, delta: -1, normal: [-1, 0, 0], shade: shade.side, reverse: true },
+    { axis: 0, u: 1, v: 2, delta: 1, normal: [1, 0, 0], shade: shade.side, reverse: false },
+  ]
+  const surfaces = faces.map((face) => ({
+    ...face,
+    planes: new Map<string, {
+      plane: number
+      color: [number, number, number]
+      tiles: Map<number, [number, number]>
+    }>(),
+  }))
   for (const [key, color] of cells) {
-    const [cx, cy, cz] = decodeCell3(key)
-    const x0 = drawX + cx * texel
-    const x1 = x0 + texel
-    const yTop = drawY - cy * texel
-    const yBot = yTop - texel
-    const zF = frameFrontZ - cz * texel
-    const zB = zF - texel
-
-    if (!cells.has(cellKey3(cx, cy, cz - 1))) {
-      pushQuad(
-        soup,
-        [
-          [x0, yBot, zF],
-          [x1, yBot, zF],
-          [x1, yTop, zF],
-          [x0, yTop, zF],
-        ],
-        [0, 0, 1],
-        color,
-        shade.front,
-      )
+    const position = decodeCell3(key)
+    const colorKey = color.join(',')
+    for (const face of surfaces) {
+      if (cells.has(cellKey3(
+        position[0] + (face.axis === 0 ? face.delta : 0),
+        position[1] + (face.axis === 1 ? face.delta : 0),
+        position[2] + (face.axis === 2 ? face.delta : 0),
+      ))) continue
+      const plane = position[face.axis] + (face.delta > 0 ? 1 : 0)
+      const groupKey = `${plane}:${colorKey}`
+      let group = face.planes.get(groupKey)
+      if (!group) {
+        group = { plane, color, tiles: new Map() }
+        face.planes.set(groupKey, group)
+      }
+      const u = position[face.u]
+      const v = position[face.v]
+      group.tiles.set(cellKey(u, v), [u, v])
     }
-    if (!cells.has(cellKey3(cx, cy, cz + 1))) {
-      pushQuad(
-        soup,
-        [
-          [x1, yBot, zB],
-          [x0, yBot, zB],
-          [x0, yTop, zB],
-          [x1, yTop, zB],
-        ],
-        [0, 0, -1],
-        color,
-        shade.back,
-      )
-    }
-    if (!cells.has(cellKey3(cx, cy - 1, cz))) {
-      pushQuad(
-        soup,
-        [
-          [x0, yTop, zB],
-          [x0, yTop, zF],
-          [x1, yTop, zF],
-          [x1, yTop, zB],
-        ],
-        [0, 1, 0],
-        color,
-        shade.top,
-      )
-    }
-    if (!cells.has(cellKey3(cx, cy + 1, cz))) {
-      pushQuad(
-        soup,
-        [
-          [x0, yBot, zF],
-          [x0, yBot, zB],
-          [x1, yBot, zB],
-          [x1, yBot, zF],
-        ],
-        [0, -1, 0],
-        color,
-        shade.bottom,
-      )
-    }
-    if (!cells.has(cellKey3(cx - 1, cy, cz))) {
-      pushQuad(
-        soup,
-        [
-          [x0, yTop, zF],
-          [x0, yTop, zB],
-          [x0, yBot, zB],
-          [x0, yBot, zF],
-        ],
-        [-1, 0, 0],
-        color,
-        shade.side,
-      )
-    }
-    if (!cells.has(cellKey3(cx + 1, cy, cz))) {
-      pushQuad(
-        soup,
-        [
-          [x1, yTop, zB],
-          [x1, yTop, zF],
-          [x1, yBot, zF],
-          [x1, yBot, zB],
-        ],
-        [1, 0, 0],
-        color,
-        shade.side,
-      )
+  }
+  for (const face of surfaces) {
+    for (const { plane, color, tiles } of face.planes.values()) {
+      for (const [key, [u, v]] of tiles) {
+        let width = 1
+        while (tiles.has(cellKey(u + width, v))) width += 1
+        let height = 1
+        while (true) {
+          let fullRow = true
+          for (let x = 0; x < width; x += 1) {
+            if (!tiles.has(cellKey(u + x, v + height))) {
+              fullRow = false
+              break
+            }
+          }
+          if (!fullRow) break
+          height += 1
+        }
+        tiles.delete(key)
+        for (let y = 0; y < height; y += 1)
+          for (let x = 0; x < width; x += 1)
+            tiles.delete(cellKey(u + x, v + y))
+        const point = (a: number, b: number): [number, number, number] => {
+          const position: [number, number, number] = [0, 0, 0]
+          position[face.axis] = plane
+          position[face.u] = a
+          position[face.v] = b
+          return [
+            drawX + position[0] * texel,
+            drawY - position[1] * texel,
+            frameFrontZ - position[2] * texel,
+          ]
+        }
+        const corners = [point(u, v), point(u + width, v), point(u + width, v + height), point(u, v + height)]
+        if (face.reverse) corners.reverse()
+        pushQuad(soup, corners, face.normal, color, face.shade)
+      }
     }
   }
   return soup

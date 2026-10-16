@@ -336,6 +336,8 @@ export const createBoard3dRendererMaterialStore = (
       transparent: true,
       alphaTest: CARD_MATERIAL_ALPHA_TEST,
       side: DoubleSide,
+      // The lid is one plane; walls render through their own material.
+      forceSinglePass: true,
     })
     patchPlateFrontUv(front, atlas.sizeUniform, 'plate-front')
     const wall = new MeshBasicMaterial({ vertexColors: true })
@@ -446,6 +448,7 @@ export const createBoard3dRendererMaterialStore = (
       transparent: true,
       alphaTest: CARD_MATERIAL_ALPHA_TEST,
       side: DoubleSide,
+      forceSinglePass: true,
     })
     materialCache.set(spec.key, material)
     if (frames.length > 1) animatedFrames.set(material, frames)

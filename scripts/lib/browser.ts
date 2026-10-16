@@ -196,6 +196,10 @@ export const launchBrowser = async (): Promise<BrowserInstance> => {
       `--user-data-dir=${dir}`,
       '--no-first-run',
       '--no-default-browser-check',
+      // Edge can inherit account sync prompts and policy extensions even
+      // in a fresh profile. Keep this isolated measurement page in front.
+      '--disable-sync',
+      '--disable-extensions',
       '--window-size=1280,800',
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',

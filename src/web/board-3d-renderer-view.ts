@@ -12,7 +12,7 @@ import type {
 } from 'postprocessing'
 
 import { readabilityMix } from './clay-config.js'
-import { BOARD3D_POSTFX_CONFIG } from './board-3d-config-postfx.js'
+import { BOARD3D_QUALITY_CONFIG } from './board-3d-config-quality.js'
 import { lerp } from './board-3d-shared-math.js'
 import { updateRendererCamera } from './board-3d-renderer-camera.js'
 import { updateRendererLightRig } from './board-3d-renderer-lighting.js'
@@ -20,10 +20,6 @@ import { BOARD_FX_MOOD_NEUTRAL } from './board-3d-shared-types.js'
 
 import type { GameState } from '../logic/types.js'
 import type { BoardFxMood } from './board-3d-shared-types.js'
-
-const {
-  MAX_DEVICE_PIXEL_RATIO,
-} = BOARD3D_POSTFX_CONFIG
 
 type ClayPreset = typeof import('./clay-config.js').CLAY_PRESET
 
@@ -96,7 +92,7 @@ export const createBoard3dRendererViewController = (
   let viewportWidth = 0
   let viewportHeight = 0
   let devicePixelRatio = 1
-  let pixelRatioCap: number = MAX_DEVICE_PIXEL_RATIO
+  let pixelRatioCap: number = BOARD3D_QUALITY_CONFIG.TIERS[0].pixelRatioCap
 
   const updateLightRig = (boardWidth: number, boardHeight: number): void => {
     updateRendererLightRig({
@@ -157,8 +153,9 @@ export const createBoard3dRendererViewController = (
   }
 
   const setPixelRatioCap = (cap: number): boolean => {
-    if (cap === pixelRatioCap) return false
-    pixelRatioCap = cap
+    const nextCap = Math.min(pixelRatioCap, cap)
+    if (nextCap === pixelRatioCap) return false
+    pixelRatioCap = nextCap
     if (viewportWidth === 0 || viewportHeight === 0) return false
     const nextRatio = Math.min(pixelRatioCap, window.devicePixelRatio || 1)
     if (nextRatio === devicePixelRatio) return false

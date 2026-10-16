@@ -16,6 +16,7 @@
 //     throttle:<n>       Emulation.setCPUThrottlingRate（1=恢复）
 //     metrics:<w>x<h>[@d] Emulation.setDeviceMetricsOverride——大视口/
 //                        高 dsf 拉高 fragment 成本，模拟 GPU 瓶颈验证降档
+//     front             激活隔离页面，长测量前恢复 headless 页的可见状态
 //     key:<name>         方向键/WASD/Enter/Space/Esc/q/z/u/r/n/PgUp/PgDn
 //                        （KEYS 表；游戏内 arrows=移动 z/u=撤销 r=重开
 //                        n/Enter=下一关 q=返回；菜单 Enter=进关）
@@ -136,6 +137,8 @@ const main = async () => {
           deviceScaleFactor: dsf ? Number(dsf) : 1,
           mobile: false,
         })
+      } else if (cmd === 'front') {
+        await cdp.send('Page.bringToFront')
       } else if (cmd === 'click' || cmd === 'rclick') {
         const [x, y] = arg.split(',').map(Number)
         await cdp.click(x!, y!, cmd === 'rclick' ? 'right' : 'left')

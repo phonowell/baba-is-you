@@ -178,6 +178,8 @@ export const createBoard3dEffects = (
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
+    // Every particle shares the camera-facing plane, including local spin.
+    forceSinglePass: true,
   })
   patchInstancedOpacity(material, 'board3d-fx-particles')
   const opacity = createOpacityAttribute(PARTICLE_MAX)

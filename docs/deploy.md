@@ -1,13 +1,12 @@
 # Deploy
 
-`auvya.com/baba` 由独立 Cloudflare Worker 项目承载（与 `erare` 同模式、共用 `auvya.com` zone，
-worker 名 `baba`）。产物是**壳 HTML + 独立游戏 bundle + 懒加载 payload** 的结构，配合 worker
+`auvya.com/baba` 由独立 Cloudflare Worker `baba` 承载。产物是**壳 HTML + 独立游戏 bundle + 懒加载 payload** 的结构，配合 worker
 门控让游戏只能在 auvya.com 页面上下文里运行；本地预览仍是单文件 HTML（见下文）。
 
 ## 产物布局
 
 - `pnpm build` → `release-local/baba-is-you.html`：本地预览单文件，无域名锁，
-  双击即可运行（行为与旧版一致，仅输出目录不同）。载荷同样是打包 loader
+  双击即可运行。载荷同样是打包 loader
   形态，但用固定种子，file://、localhost 等任意来源均可解。
 - `pnpm build:deploy` → `release/`：
   - `baba-is-you.html`：壳，只含样式与加载器，无游戏代码。加载器先查
@@ -84,7 +83,8 @@ wrangler 打包 `src/tools/deploy-worker.ts` 并上传 `release/` 全部文件�
 - Workers assets 对 `*.html` 做 canonical 重定向（`/x.html` → `/x`）。
   `ASSETS.fetch` 必须用无扩展名路径（`/baba-is-you`），否则 307 会把请求
   带出 `/baba/*` 路由，落到 zone 上别的站点。
-- `release/` 整个目录都会上传，含调试用 png；不要把私密或大文件放进去。
+- `release/` 中除 `.assetsignore` 排除项以外的文件都会上传；现有 sprite
+  preview/zoom 调试 PNG 已排除。不要把私密或大文件放进去。
   本地预览产物在 `release-local/`，不会被上传。
 - 部署构建按设计无法在本地完整运行（域名锁）；`pnpm exec wrangler dev` 下
   打开只能看到锁定提示，正可用来验证门控生效。

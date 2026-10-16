@@ -1,5 +1,6 @@
 import type {
   CanvasTexture,
+  DirectionalLight,
   Group,
   PlaneGeometry,
   WebGLRenderer,
@@ -23,6 +24,7 @@ type DisposeBoard3dRendererResourcesArgs = {
   composer: EffectComposer
   renderer: WebGLRenderer
   skyTexture: CanvasTexture
+  lights: readonly DirectionalLight[]
 }
 
 export const disposeBoard3dRendererResources = (
@@ -40,6 +42,7 @@ export const disposeBoard3dRendererResources = (
     composer,
     renderer,
     skyTexture,
+    lights,
   } = args
 
   for (const node of nodes.values()) {
@@ -56,6 +59,10 @@ export const disposeBoard3dRendererResources = (
   shadowTexture.dispose()
 
   const nextGroundVisuals = disposeGroundVisuals(world, groundVisuals)
+
+  // DirectionalLight owns its shadow render targets; renderer.dispose()
+  // does not traverse scene lights to release them.
+  for (const light of lights) light.dispose()
 
   // pmndrs EffectComposer.dispose cascades to every pass, the shared depth
   // target and both frame buffers — no manual per-pass release needed.

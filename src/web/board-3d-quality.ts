@@ -11,12 +11,7 @@ const {
 
 export type Board3dQualityAppliers = {
   // Applies a device-pixel-ratio ceiling (renderer + composer resize).
-  setPixelRatioCap: (cap: number) => void
-  // Applies the AO pass's sample count live.
-  setAoSamples: (samples: number) => void
-  // Applies the composer MSAA sample count — a one-off buffer realloc
-  // per drop, so only the deepest tiers carry it.
-  setMsaa?: (samples: number) => void
+  setPixelRatioCap: (cap: number) => boolean
 }
 
 export type Board3dQuality = {
@@ -37,6 +32,11 @@ export const createBoard3dQuality = (
   let samples = 0
   let lastDropMs = Number.NEGATIVE_INFINITY
 
+  const renderIntervalMs = (): number => {
+    const tier = TIERS[tierIndex]
+    return 1000 / (tier && 'maxFps' in tier ? tier.maxFps : 60)
+  }
+
   const observeFrame = (gapMs: number, nowMs: number): boolean => {
     // Cap each sample: a lone GC or tab-switch stall would otherwise spike
     // the EMA past budget in a single frame and burn a tier. Sustained
@@ -52,26 +52,28 @@ export const createBoard3dQuality = (
     ) {
       return false
     }
-    tierIndex += 1
     lastDropMs = nowMs
     // Re-measure under the new tier: the cooldown above spaces verdicts,
     // and resetting the EMA keeps a leftover average from chaining drops.
     ema = 0
     samples = 0
-    const tier = TIERS[tierIndex]
-    if (!tier) return false
-    appliers.setPixelRatioCap(tier.pixelRatioCap)
-    appliers.setAoSamples(tier.aoSamples)
-    if ('msaa' in tier && tier.msaa !== undefined) appliers.setMsaa?.(tier.msaa)
-    return true
+    const previousIntervalMs = renderIntervalMs()
+    // A DPR 1 display cannot benefit from ceilings above 1. Skip those
+    // ineffective tiers in the same verdict, stopping at the first real
+    // resolution or frame-rate change instead of spending extra cooldowns.
+    while (tierIndex < TIERS.length - 1) {
+      tierIndex += 1
+      const tier = TIERS[tierIndex]
+      if (!tier) return false
+      const resized = appliers.setPixelRatioCap(tier.pixelRatioCap)
+      if (resized || renderIntervalMs() !== previousIntervalMs) return true
+    }
+    return false
   }
 
   return {
     observeFrame,
     tier: () => tierIndex,
-    renderIntervalMs: () => {
-      const tier = TIERS[tierIndex]
-      return 1000 / (tier && 'maxFps' in tier ? tier.maxFps : 60)
-    },
+    renderIntervalMs,
   }
 }

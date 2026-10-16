@@ -6,7 +6,7 @@ import {
   HalfFloatType,
   HemisphereLight,
   NoToneMapping,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   SRGBColorSpace,
   Scene,
@@ -17,14 +17,13 @@ import {
   BrightnessContrastEffect,
   EffectComposer,
   EffectPass,
+  FXAAEffect,
   HueSaturationEffect,
   RenderPass,
   ToneMappingEffect,
   ToneMappingMode,
   VignetteEffect,
 } from 'postprocessing'
-import { N8AOPostPass } from 'n8ao'
-import type { N8AOPostPass as N8AOPostPassType } from 'n8ao'
 
 import { selectClayCameraTier } from './clay-config.js'
 import {
@@ -70,14 +69,52 @@ export type Board3dRendererScene = {
   bloomEffect: BloomEffect
   hueSaturationEffect: HueSaturationEffect
   vignetteEffect: VignetteEffect
-  // Exposed so the adaptive-quality ladder can retune AO live.
-  aoPass: N8AOPostPassType
   fog: FogExp2
   leftLight: DirectionalLight
   rightLight: DirectionalLight
   world: Group
   entityGroup: Group
   skyTexture: CanvasTexture
+}
+
+export const createBoard3dPostPasses = (
+  camera: PerspectiveCamera,
+  preset: ClayPreset,
+) => {
+  const bloomEffect = new BloomEffect({
+    intensity: preset.bloom.strength,
+    luminanceThreshold: preset.bloom.threshold,
+    luminanceSmoothing: 0.2,
+    mipmapBlur: true,
+    levels: 5,
+    radius: preset.bloom.radius,
+  })
+  const hueSaturationEffect = new HueSaturationEffect({
+    saturation: preset.grade.saturation - 1,
+  })
+  const vignetteEffect = new VignetteEffect({
+    offset: preset.grade.vignetteOffset,
+    darkness: preset.grade.vignetteStrength,
+  })
+  const colorPass = new EffectPass(
+    camera,
+    // Bloom's update reads the scene image before grading. Its color
+    // blend and the grade share one final shader, avoiding an HDR roundtrip.
+    bloomEffect,
+    new BrightnessContrastEffect({ contrast: preset.grade.contrast - 1 }),
+    hueSaturationEffect,
+    new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
+    vignetteEffect,
+  )
+  // Filter the final graded image, including bloom and outlines. A separate
+  // pass gives FXAA its neighbours after tone mapping, without HDR MSAA.
+  const antialiasPass = new EffectPass(camera, new FXAAEffect())
+  return {
+    passes: [colorPass, antialiasPass] as const,
+    bloomEffect,
+    hueSaturationEffect,
+    vignetteEffect,
+  }
 }
 
 export const createBoard3dRendererScene = (
@@ -109,57 +146,31 @@ export const createBoard3dRendererScene = (
   // renderer itself must not bake it into the scene render.
   renderer.toneMapping = NoToneMapping
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFSoftShadowMap
+  renderer.shadowMap.type = PCFShadowMap
   // The runtime flags `needsUpdate` only on frames that actually posed or
   // restructured cards — pure sprite/mood frames skip the caster pass.
   renderer.shadowMap.autoUpdate = false
   renderer.domElement.className = 'board-3d-canvas'
   renderer.domElement.setAttribute('aria-hidden', 'true')
 
-  // pmndrs composer: MSAA on the HDR buffers, and every pass that declares
-  // needsDepthTexture shares a single resolved depth copy per frame.
+  // Keep HDR color at the viewport's internal pixel budget, with
+  // antialiasing after tone mapping.
+  // Contact/cast shadows provide grounding without a screen-space AO chain
+  // or its full-resolution depth/transparency copies.
   const composer = new EffectComposer(renderer, {
     frameBufferType: HalfFloatType,
-    multisampling: 4,
+    multisampling: 0,
   })
+  // Only the scene input needs depth; grade writes color and FXAA reads it.
+  composer.outputBuffer.depthBuffer = false
   composer.addPass(new RenderPass(scene, camera))
-
-  // Depth-based AO: samples the shared depth texture and reconstructs
-  // normals from it, so unlike GTAO there is no scene re-render and no
-  // alpha-test halo. halfRes quarters the AO pixel cost.
-  const aoPass = new N8AOPostPass(scene, camera)
-  aoPass.configuration.halfRes = preset.ao.halfRes
-  aoPass.configuration.aoSamples = preset.ao.samples
-  aoPass.configuration.aoRadius = preset.ao.radius
-  aoPass.configuration.intensity = preset.ao.intensity
-  aoPass.configuration.distanceFalloff = preset.ao.distanceFalloff
-  composer.addPass(aoPass)
-
-  const bloomEffect = new BloomEffect({
-    intensity: preset.bloom.strength,
-    luminanceThreshold: preset.bloom.threshold,
-    luminanceSmoothing: 0.2,
-    mipmapBlur: true,
-    radius: preset.bloom.radius,
-  })
-  composer.addPass(new EffectPass(camera, bloomEffect))
-
-  const hueSaturationEffect = new HueSaturationEffect({
-    saturation: preset.grade.saturation - 1,
-  })
-  const vignetteEffect = new VignetteEffect({
-    offset: preset.grade.vignetteOffset,
-    darkness: preset.grade.vignetteStrength,
-  })
-  composer.addPass(
-    new EffectPass(
-      camera,
-      new BrightnessContrastEffect({ contrast: preset.grade.contrast - 1 }),
-      hueSaturationEffect,
-      new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
-      vignetteEffect,
-    ),
-  )
+  const {
+    passes,
+    bloomEffect,
+    hueSaturationEffect,
+    vignetteEffect,
+  } = createBoard3dPostPasses(camera, preset)
+  for (const pass of passes) composer.addPass(pass)
 
   // Hemisphere light: sky-blue fill from above, green ground bounce from
   // below — toon materials pick up the two-tone ambient like anime cel.
@@ -213,7 +224,6 @@ export const createBoard3dRendererScene = (
     bloomEffect,
     hueSaturationEffect,
     vignetteEffect,
-    aoPass,
     leftLight,
     rightLight,
     world,

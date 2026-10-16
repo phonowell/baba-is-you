@@ -1,4 +1,4 @@
-// 3D 渲染的懒加载边界：three/postprocessing/n8ao 与全部 board-3d 场景
+// 3D 渲染的懒加载边界：three/postprocessing 与全部 board-3d 场景
 // 代码都收敛在这棵 import() 子树下，菜单链路（2D canvas 预览）不引用它。
 // app.ts 经 import('./board-3d-lazy.js') 触达——esbuild splitting 把它
 // 切成独立 chunk，首次进关卡时才解码/装载。

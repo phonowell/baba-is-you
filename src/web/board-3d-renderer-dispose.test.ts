@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { Group } from 'three'
+import { DirectionalLight, Group, WebGLRenderTarget } from 'three'
 
 import { disposeBoard3dRendererResources } from './board-3d-renderer-dispose.js'
 
@@ -12,8 +12,16 @@ import type {
 } from 'three'
 import type { EntityNode } from './board-3d-node-types.js'
 
-test('dispose releases the composer and the sky texture', () => {
+test('dispose releases owned light shadows, composer and sky texture', () => {
   const disposed: string[] = []
+  const ownedLight = new DirectionalLight()
+  const otherLight = new DirectionalLight()
+  ownedLight.shadow.map = new WebGLRenderTarget(1, 1)
+  ownedLight.shadow.mapPass = new WebGLRenderTarget(1, 1)
+  otherLight.shadow.map = new WebGLRenderTarget(1, 1)
+  ownedLight.shadow.map.addEventListener('dispose', () => disposed.push('shadow'))
+  ownedLight.shadow.mapPass.addEventListener('dispose', () => disposed.push('shadow-pass'))
+  otherLight.shadow.map.addEventListener('dispose', () => disposed.push('unrelated-shadow'))
   const composer = {
     dispose: () => {
       disposed.push('composer')
@@ -48,9 +56,12 @@ test('dispose releases the composer and the sky texture', () => {
     composer,
     renderer,
     skyTexture,
+    lights: [ownedLight],
   })
 
   assert.deepEqual(disposed, [
+    'shadow',
+    'shadow-pass',
     'composer',
     'sky',
     'renderer',
