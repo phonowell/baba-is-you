@@ -15,7 +15,9 @@ it, while `step/phase-list.ts` alone defines stage order.
 | Active/overridden rules and text source marks | `rules-override.ts` |
 | Rule indexes and match context | `rule-runtime.ts`, `rule-match.ts` |
 | Properties and noun transforms | `resolve.ts`, `resolve-transforms.ts`, `empty.ts` |
-| Turn and movement | `step.ts`, `step/` |
+| Turn order | `step.ts`, `step/phase-list.ts` |
+| Autonomous movement, FOLLOW and FEAR | `step/phases-autonomous.ts` |
+| FALL, BACK and SHIFT | `step/phases-movement.ts` |
 | Replay format and data binding | [Level data & goldens](./level-data.md) |
 | Search and search-specific limits | [Solver handoff](./solver-handoff.md) |
 

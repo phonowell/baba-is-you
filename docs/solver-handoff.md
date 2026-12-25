@@ -2,7 +2,9 @@
 
 ## Scope and trusted boundaries
 
-`src/logic/solve.ts` searches through the real pure `step()` engine;
+`src/logic/solve.ts` searches through the real pure `step()` engine.
+`solve-state.ts` classifies board activity and computes search keys.
+`solve-frontier.ts` owns node paths, queue ordering and heuristic scores.
 `src/tools/solve-levels.ts` owns CLI/IO. Replay format, golden source consistency
 and build binding belong to [Level data & goldens](./level-data.md).
 Algorithm changes must preserve replayable wins and distinguish budget limits
