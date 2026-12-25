@@ -15,8 +15,9 @@ pnpm build
 ```
 
 Open `release-local/baba-is-you.html` directly in a browser; the single file
-works offline. `pnpm watch` rebuilds on changes. `pnpm check` runs lint, type
-checking and tests. The optional official-data import/verification commands
+works offline. `pnpm watch` rebuilds on changes. Run `pnpm check` for
+[project checks](./docs/README.md#checks-and-inspection).
+The optional official-data import/verification commands
 require a local game dump; they are not part of ordinary setup.
 
 ## Play
@@ -32,11 +33,11 @@ require a local game dump; they are not part of ordinary setup.
 
 ## Work on the project
 
-Read [AGENTS.md](./AGENTS.md) for contributor constraints and use the
-[documentation map](./docs/README.md) to find the page for your task. Commands
-are defined in [package.json](./package.json); gameplay vocabulary in
-[src/logic/types.ts](./src/logic/types.ts); generated campaign data enters via
-[src/levels.ts](./src/levels.ts).
+Read [AGENTS.md](./AGENTS.md) for contributor constraints. Start behavior changes
+with the [specifications](./specs/README.md). The [documentation map](./docs/README.md)
+links to implementation guides. Find commands in [package.json](./package.json),
+vocabulary declarations in [src/logic/types.ts](./src/logic/types.ts) and the
+generated campaign entry in [src/levels.ts](./src/levels.ts).
 
 Deploy output is a hosted shell/bundle with lazy payloads, separate from the
 local single file. Build/deploy instructions and boundaries live in

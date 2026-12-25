@@ -94,7 +94,7 @@ for back/forward navigation. A non-cached `pagehide` or explicit teardown calls
 subscriptions, gamepad/replay work and the renderer. Re-evaluating the bundle
 uses `__baba_is_you_web_dispose__` to tear down the prior instance.
 `window.__babaProbe()` exposes observable state for the isolated CDP driver;
-see [the documentation map](./README.md#checks-and-inspection).
+see [browser setup](./README.md#browser-setup).
 
 `host-gate.ts` checks deploy hosts before boot; local builds remain unlocked.
 The pack loader and local/deploy payload boundaries are documented only in

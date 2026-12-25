@@ -11,6 +11,12 @@
 - 三步以上任务在 `plans/task_plan_{suffix}.md` 维护目标、验收与接续状态；不采用 TDD，不要求先写失败测试。
 - 结论先行，只报告可验证事实；报错格式 `✗ {位置}:{类型}`，项目内路径保持可定位。
 
+## 规格优先
+
+- [规格索引](./specs/README.md) 及其领域条目定义预期行为。先定位相关 ID。改变行为先更新或新增条目和验收场景，再同步实现、测试与受影响的架构说明。修复已明确的偏差时保留条目，直接修复并补回归验证。纯重构复验原契约。
+- 代码描述现状，测试提供证据。与规格冲突时核实用户最新要求和最小复现，按索引中的冲突流程处理，不得仅为让测试通过而改写预期。未决项与生效条目分开。
+- 交付按相关 ID 说明验证和未覆盖范围。规格结构与文件引用由 `pnpm spec:check` 检查，实际行为须跑对应测试。
+
 ## 架构硬边界
 
 - `src/logic` 只做规则和状态推进，不依赖 IO、DOM、Three.js 或任何外层；`view → logic`，`web → view/logic`。`tools/` 是顶层入口；`levels*.ts` 由入口装配，内层不得反向引用。
@@ -18,7 +24,7 @@
 - Web 必须复用 `src/view` 的词表、渲染配置与输入映射；规则语法集合唯一归属 `src/logic/types.ts`，禁止 logic/view/web 各写镜像常量。
 - 区分“命令存在”和“状态实际推进”：输入、命令映射、状态更新、视图刷新不得把无效操作计作已处理。
 - 新抽象须真实改善职责、测试入口与依赖方向；不为缩短文件引入 model/store/controller/view/runtime 横切。小文件不是目标，低心智负担才是。
-- 规则以现行实现为准：操作符、连接/否定、条件、特殊名词和 `CORE_PROPERTIES` 读 `types.ts`；字母单位与 PLAY 音符词典读 `letter-words.ts`。修改词表同步规则解析、名词 sprite 数据（`src/web/pixel-sprites/data/`）和相关测试；已有集中集合不得再手写副本。
+- [规则规格](./specs/rules.md) 约束规则语义。实现中，操作符、连接/否定、条件、特殊名词和 `CORE_PROPERTIES` 读 `types.ts`；字母单位与 PLAY 音符词典读 `letter-words.ts`。修改词表同步规则解析、名词 sprite 数据（`src/web/pixel-sprites/data/`）和相关测试；已有集中集合不得再手写副本。
 - Web 入口为 `src/web/app.ts`；唯一场景为 `board-3d-renderer*.ts` 的 Three.js 3D，不新增 2D/无 WebGL 回退，资源必须可 `dispose`。
 - 3D 按需渲染：常驻动效不能单独维持 RAF；持续渲染须说明原因与成本。runtime/资源生命周期须可注入验证，不只测 shared 纯函数。
 - 渲染配置只按布局、相机、灯光、阴影、后处理、纹理、动效等稳定职责分组；行为不得外溢到巨型 config。
@@ -29,7 +35,7 @@ Node.js + TypeScript + ESM；tsx 执行，Three.js 渲染，oxlint 检查。命�
 
 | 改动 | 必须锁定的风险 | 验证 |
 | --- | --- | --- |
-| 通用 | 只新增真实行为/回归测试，不凑覆盖率、重复快照或镜像实现 | 默认 `pnpm check`（lint + type-check + test） |
+| 通用 | 只新增真实行为/回归测试，不凑覆盖率、重复快照或镜像实现 | 默认 `pnpm check`（含 spec:check、lint、type-check、test） |
 | 规则/推进 | 优先 `src/logic/*.test.ts`；测试名表达行为域，不新增 step-2/3 等编号 | `pnpm test` + `pnpm type-check` |
 | UI/渲染 | `src/view/*.test.ts` 或 `src/web/*.test.ts` | `pnpm test` |
 | 输入/状态 | 有效和无效操作都覆盖 | `pnpm test` |
@@ -40,7 +46,7 @@ Node.js + TypeScript + ESM；tsx 执行，Three.js 渲染，oxlint 检查。命�
 
 ## 按任务读取
 
-先读本页，然后只进入任务对应的一页；[docs/README.md](./docs/README.md) 提供问题、归属页与代码入口。不用通读全部架构文档、历史计划或第三方 skill 规则。部署、数据导入、求解和宣传录制均按需读取对应说明。
+先读本页，行为相关任务按规格索引进入对应领域，再按需查阅架构说明。[docs/README.md](./docs/README.md) 提供问题、归属页与代码入口。不用通读全部架构文档、历史计划或第三方 skill 规则。部署、数据导入、求解和宣传录制均按需读取对应说明。
 
 ## 代码风格
 

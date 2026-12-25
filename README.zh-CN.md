@@ -15,7 +15,7 @@ pnpm build
 ```
 
 浏览器直接打开 `release-local/baba-is-you.html`，单文件可离线运行。
-`pnpm watch` 监听重建；`pnpm check` 一次执行 lint、类型检查与测试。
+`pnpm watch` 监听文件变化并重新构建。运行 `pnpm check` 执行[项目检查](./docs/README.md#checks-and-inspection)。
 官方数据导入/校验需本地游戏 dump，不是普通启动的前置步骤。
 
 ## 操作
@@ -28,9 +28,9 @@ pnpm build
 
 ## 参与开发
 
-先读 [AGENTS.md](./AGENTS.md) 的协作约束，再从[文档地图](./docs/README.md)
-进入任务对应的一页。命令以 [package.json](./package.json) 为准；规则词表以
-[src/logic/types.ts](./src/logic/types.ts) 为准；生成的关卡入口为
+先读 [AGENTS.md](./AGENTS.md) 的协作约束。调整行为前先查阅并更新[对应规格](./specs/README.md)，
+再从[文档地图](./docs/README.md) 定位实现说明。命令定义见 [package.json](./package.json)，
+规则词表声明见 [src/logic/types.ts](./src/logic/types.ts)，生成的关卡入口为
 [src/levels.ts](./src/levels.ts)。
 
 部署版使用壳、bundle 与懒加载载荷，和本地单文件产物分开。

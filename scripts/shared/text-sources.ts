@@ -4,6 +4,7 @@ const textSources = [
   './scripts/**/*.{js,ts,tsx,mjs,cjs,md}',
   './test/**/*.{js,ts,tsx,mjs,cjs,md}',
   './docs/**/*.md',
+  './specs/**/*.md',
   './plans/**/*.md',
   './prompts/**/*.md',
 ]

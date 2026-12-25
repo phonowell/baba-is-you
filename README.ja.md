@@ -16,7 +16,7 @@ pnpm build
 
 `release-local/baba-is-you.html` をブラウザーで直接開きます。単一ファイルで
 オフライン実行できます。`pnpm watch` は変更時に再ビルドし、`pnpm check` は
-lint・型検査・テストを実行します。公式データのインポート/検証にはローカルの
+[プロジェクトの検査](./docs/README.md#checks-and-inspection)を実行します。公式データのインポート/検証にはローカルの
 ゲームデータが必要ですが、通常の起動には不要です。
 
 ## 操作
@@ -29,9 +29,10 @@ lint・型検査・テストを実行します。公式データのインポー�
 
 ## 開発
 
-[AGENTS.md](./AGENTS.md) の制約を確認し、[ドキュメントマップ](./docs/README.md)
-から作業に対応するページだけを参照してください。コマンドは
-[package.json](./package.json)、ルール語彙は [src/logic/types.ts](./src/logic/types.ts)、
+[AGENTS.md](./AGENTS.md) の制約を確認してください。動作を変更する場合は、まず
+[該当する仕様](./specs/README.md) を更新し、[ドキュメントマップ](./docs/README.md)
+から実装の説明を参照してください。コマンドは [package.json](./package.json)、
+ルール語彙の定義は [src/logic/types.ts](./src/logic/types.ts)、
 生成されたレベルの入口は [src/levels.ts](./src/levels.ts) が管理します。
 
 デプロイ版はシェル・bundle・遅延ペイロードに分かれ、ローカル単一ファイルとは別です。

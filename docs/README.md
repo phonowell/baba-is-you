@@ -1,10 +1,12 @@
 # Documentation map
 
-Read [AGENTS.md](../AGENTS.md) for execution constraints, then only the page
-that owns your task. Source and tests define current behavior; these pages
-explain boundaries, ordering, and operational decisions.
+Read [AGENTS.md](../AGENTS.md) for execution constraints. Start behavior
+changes with the [specification workflow](../specs/README.md). The active
+[rule](../specs/rules.md), [turn](../specs/step.md), [Web](../specs/web.md)
+and [level](../specs/levels.md) specifications define expected behavior.
+The pages below explain implementation boundaries and operational decisions.
 
-| Question / task | Read | Code entry / fact owner |
+| Question / task | Read | Implementation entry |
 | --- | --- | --- |
 | Run or play locally | [README](../README.md) | `package.json` |
 | Change rules, movement, conditions or turn order | [Logic](./logic-architecture.md) | `src/logic/step.ts`, `step/phase-list.ts`, `types.ts` |
@@ -17,7 +19,8 @@ explain boundaries, ordering, and operational decisions.
 
 ## Checks and inspection
 
-`pnpm check` runs lint, type checking, and tests. `pnpm build` produces the
+`pnpm spec:check` checks specification structure and test references.
+`pnpm check` also runs lint, type checking, and tests. `pnpm build` produces the
 local HTML; command definitions belong to `package.json`. For CPU comparisons,
 `pnpm bench [runs]` runs the existing fixed-input benchmark.
 `pnpm --silent bench --goldens 3` emits JSON percentiles for the recorded winning
@@ -26,6 +29,9 @@ parsing, undo and hash verification. `pnpm check` still verifies every golden
 hash. Compare the same inputs, run count and machine conditions, with no build,
 test or browser workload competing for the measurement window.
 
+### Browser setup
+
+Run `pnpm build` before using `pnpm cdp` so the probe loads the current local HTML.
 Browser checks use the project's isolated driver, not the everyday browser:
 
 ```sh
@@ -40,12 +46,12 @@ Use assertions/probes first; screenshots answer visual questions.
 
 ## Ownership and lifetime
 
-- One fact, one owner: vocabulary in `types.ts`; input verbs in `view/input.ts`;
+- Implementation ownership follows the domain. Find vocabulary in `types.ts`; input verbs in `view/input.ts`;
   turn order in `phase-list.ts`; rendering policy in the renderer page;
   golden format/binding in the data page; packaging in the deploy page.
   Other pages link there instead of maintaining parallel descriptions.
-- Technical pages use English; operations/handoffs may use Chinese. Update the
-  owning page when behavior or boundaries change, not every page in the tree.
+- Architecture pages use English. Specifications and operations may use Chinese.
+  Update the relevant specification first when expected behavior changes.
 - `plans/` holds live goals, acceptance and the next useful action, not logs of
   completed rounds. Close completed plans; Git history retains superseded work.
 - [Historical evidence](./archive/README.md) is isolated from current guidance.
