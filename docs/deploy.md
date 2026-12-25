@@ -25,7 +25,7 @@
     `PACK_BASE`（`/baba/payloads/`）+ payload 名 fetch，解码后按需建 blob
     模块 URL；lazy chunk 里对共享 chunk 的静态 import 会被重写为 loader 已
     备好的 blob URL（见 `src/web/pack-format.ts`）。
-- `pnpm deploy` = `pnpm build:deploy && wrangler deploy`。
+- 用 `pnpm run deploy` 调用项目发布脚本。省略 `run` 会调用 pnpm 内置的工作区打包命令。
 
 允许主机名清单的单一事实源是 `scripts/build-single-html.ts` 的
 `DEPLOY_ALLOWED_HOSTS`；壳加载器、bundle 锁与 payload 掩码种子共用。
@@ -41,7 +41,7 @@
 ## 推送
 
 ```sh
-pnpm deploy
+pnpm run deploy
 ```
 
 等价于 `pnpm build:deploy && wrangler deploy`：先把 `src/web/app.ts` 打成
@@ -49,7 +49,7 @@ pnpm deploy
 wrangler 打包 `src/tools/deploy-worker.ts` 并上传 `release/` 全部文件为静态资产，
 绑定路由。
 
-更新就是重跑 `pnpm deploy`；回滚用 `pnpm exec wrangler rollback`（或 dashboard
+更新就是重跑 `pnpm run deploy`；回滚用 `pnpm exec wrangler rollback`（或 dashboard
 按 Version ID 恢复）。
 
 ## 请求路径
