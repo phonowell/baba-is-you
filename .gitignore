@@ -35,6 +35,8 @@ test-report.md
 release/baba-is-you.html
 release/baba-is-you.js
 /release/payloads
+/release/sprite-preview.png
+/release/sprite-zoom.png
 /release-local
 
 # Wrangler local state
