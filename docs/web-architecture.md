@@ -88,7 +88,9 @@ playback and stops on completion, exit or dispose.
 
 ## App lifetime and packaged entry
 
-`registerAppLifecycle` owns DOM listeners. `disposeApp` removes listeners,
+`registerAppLifecycle` owns DOM listeners. A cached page keeps its listeners
+for back/forward navigation. A non-cached `pagehide` or explicit teardown calls
+`disposeApp`, which releases listeners,
 subscriptions, gamepad/replay work and the renderer. Re-evaluating the bundle
 uses `__baba_is_you_web_dispose__` to tear down the prior instance.
 `window.__babaProbe()` exposes observable state for the isolated CDP driver;

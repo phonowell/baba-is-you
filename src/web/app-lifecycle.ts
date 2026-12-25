@@ -13,7 +13,10 @@ type AppLifecycleDeps = {
   onDispose?: () => void
 }
 
-export const registerAppLifecycle = (deps: AppLifecycleDeps): (() => void) => {
+export const registerAppLifecycle = (
+  deps: AppLifecycleDeps,
+  target: Window = window,
+): (() => void) => {
   const {
     root,
     handleRootClick,
@@ -25,70 +28,41 @@ export const registerAppLifecycle = (deps: AppLifecycleDeps): (() => void) => {
     onDispose,
   } = deps
 
+  const listeners = new AbortController()
+  const { signal } = listeners
   let resizeTimer = 0
   const handleWindowResize = (): void => {
-    clearTimeout(resizeTimer)
-    resizeTimer = window.setTimeout(draw, 60)
-  }
-
-  const onPointerDown = (event: Event): void => {
-    pointerHandlers?.onPointerDown(event as PointerEvent)
-  }
-  const onPointerMove = (event: Event): void => {
-    pointerHandlers?.onPointerMove(event as PointerEvent)
-  }
-  const onPointerUp = (event: Event): void => {
-    pointerHandlers?.onPointerUp(event as PointerEvent)
-  }
-  const onPointerCancel = (event: Event): void => {
-    pointerHandlers?.onPointerCancel(event as PointerEvent)
-  }
-  const onPointerLeave = (): void => {
-    pointerHandlers?.onPointerLeave()
-  }
-  // Long-press would otherwise pop the browser context menu mid-gesture
-  // (Android); nothing on the app surface uses it.
-  const onContextMenu = (event: Event): void => {
-    event.preventDefault()
-  }
-
-  const onPointerOver = (event: Event): void => {
-    handleRootPointerOver?.(event as PointerEvent)
+    target.clearTimeout(resizeTimer)
+    resizeTimer = target.setTimeout(draw, 60)
   }
 
   const disposeApp = (): void => {
-    root.removeEventListener('click', handleRootClick)
-    root.removeEventListener('pointerover', onPointerOver)
-    root.removeEventListener('pointerdown', onPointerDown)
-    root.removeEventListener('pointermove', onPointerMove)
-    root.removeEventListener('pointerup', onPointerUp)
-    root.removeEventListener('pointercancel', onPointerCancel)
-    root.removeEventListener('pointerleave', onPointerLeave)
-    root.removeEventListener('contextmenu', onContextMenu)
-    window.removeEventListener('keydown', handleWindowKeydown)
-    window.removeEventListener('resize', handleWindowResize)
-    window.removeEventListener('beforeunload', disposeApp)
-
-    if (resizeTimer) {
-      clearTimeout(resizeTimer)
-      resizeTimer = 0
-    }
-
+    if (signal.aborted) return
+    listeners.abort()
+    target.clearTimeout(resizeTimer)
     disposeBoard3d()
     onDispose?.()
   }
 
-  root.addEventListener('click', handleRootClick)
-  root.addEventListener('pointerover', onPointerOver)
-  root.addEventListener('pointerdown', onPointerDown)
-  root.addEventListener('pointermove', onPointerMove)
-  root.addEventListener('pointerup', onPointerUp)
-  root.addEventListener('pointercancel', onPointerCancel)
-  root.addEventListener('pointerleave', onPointerLeave)
-  root.addEventListener('contextmenu', onContextMenu)
-  window.addEventListener('keydown', handleWindowKeydown)
-  window.addEventListener('resize', handleWindowResize)
-  window.addEventListener('beforeunload', disposeApp)
+  root.addEventListener('click', handleRootClick, { signal })
+  if (handleRootPointerOver) {
+    root.addEventListener('pointerover', handleRootPointerOver, { signal })
+  }
+  if (pointerHandlers) {
+    root.addEventListener('pointerdown', pointerHandlers.onPointerDown, { signal })
+    root.addEventListener('pointermove', pointerHandlers.onPointerMove, { signal })
+    root.addEventListener('pointerup', pointerHandlers.onPointerUp, { signal })
+    root.addEventListener('pointercancel', pointerHandlers.onPointerCancel, { signal })
+    root.addEventListener('pointerleave', pointerHandlers.onPointerLeave, { signal })
+  }
+  // Prevent Android's long-press context menu from interrupting swipes.
+  root.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
+  target.addEventListener('keydown', handleWindowKeydown, { signal })
+  target.addEventListener('resize', handleWindowResize, { signal })
+  target.addEventListener('pagehide', (event) => {
+    // A cached page resumes with this same app instance.
+    if (!event.persisted) disposeApp()
+  }, { signal })
 
   return disposeApp
 }
