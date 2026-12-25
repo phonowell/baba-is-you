@@ -23,7 +23,7 @@ keyboard / pointer / gamepad / HUD
 | Snapshot change notification | `app-store.ts` |
 | Command mapping and cooldown honesty | `app-commands.ts`, `app-controller.ts` |
 | Keyboard/click, gestures, pad polling, hover | `app-events.ts`, `app-pointer.ts`, `app-gamepad.ts`, `app-hover.ts` |
-| Menu/game DOM and update path | `app-draw.ts`, `app-game-view.ts`, `app-view-helpers.ts`, `style.css` |
+| Menu/game DOM and update path | `app-draw.ts`, `app-game-view.ts`, `app-view-helpers.ts`, `style.css` (cascade order), `styles/` |
 | Golden lookup/loading and playback timer | `app-goldens.ts`, `app-replay.ts` |
 | Listener ownership and disposal | `app-lifecycle.ts` |
 | Lazy renderer mount | `board-3d-mount.ts`, `board-3d-lazy.ts` |

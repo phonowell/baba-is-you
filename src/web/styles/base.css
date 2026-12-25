@@ -1,0 +1,135 @@
+:root {
+  color-scheme: light;
+  /* Genshin-style chrome: parchment pills + navy tiles + gold diamonds. */
+  --bg: #242e3e;
+
+  /* Two voice families: a refined serif carries titles, level numerals
+     and rule text (the "storybook" register); a humanist sans carries
+     buttons, HUD and hints (the "chrome" register). Serif stack lands on
+     Palatino on macOS/Windows, Palladio/Georgia elsewhere; the CJK
+     fallbacks keep Songti's comparable elegance. */
+  --font-display: 'Palatino Linotype', Palatino, 'Book Antiqua',
+    'URW Palladio L', Georgia, 'Songti SC', 'STSong', serif;
+  --font-ui: 'Avenir Next', 'Segoe UI', 'Helvetica Neue', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --panel: #f0e9d6;
+  --panel-soft: #e6dcc4;
+  --panel-strong: #c9a86a;
+  --well-bg: #e2dac6;
+  --text: #3d4757;
+  --muted: #5d6577;
+  --navy: #2e3c50;
+  --navy-soft: #3d4757;
+  --cream: #ece5d5;
+  --cream-hi: #f8f2e2;
+
+  --accent: #c9a86a;
+  --accent-dark: #8a6d3a;
+
+  --bubble-user-bg: #dbe7f0;
+  --bubble-user-text: #2f5f8a;
+  --bubble-user-border: #a9c4d8;
+
+  --shadow-raised: 0 1px 2px rgb(90 80 55 / 18%), 0 4px 10px rgb(90 80 55 / 12%);
+  --shadow-raised-soft: 0 1px 2px rgb(90 80 55 / 14%), 0 2px 5px rgb(90 80 55 / 10%);
+  --shadow-inset: inset 0 1px 4px rgb(90 80 55 / 18%);
+  --shadow-inset-soft: inset 0 1px 3px rgb(90 80 55 / 14%);
+  --shadow-dialog: 0 16px 40px rgb(50 60 80 / 35%);
+
+  --radius: 14px;
+  --radius-sm: 9px;
+  --focus-ring: 0 0 0 3px rgb(184 150 90 / 45%);
+  --cell-size: 44px;
+  --grid-line: rgb(90 100 120 / 18%);
+  --grid-dash-size: 5px;
+  --motion-duration: 100ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  /* No double-tap zoom anywhere (the board opts out entirely below);
+     no pull-to-refresh chaining mid-swipe; no iOS landscape text boost. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  /* Flat ink-navy under the menu chrome — the same role as the dimmed
+     backdrop behind Genshin's floating menu rows. The 3D canvas covers it
+     in game, so it only shows on the level-select page. */
+  background: #242e3e;
+}
+
+button,
+.btn {
+  user-select: none;
+}
+
+.btn {
+  /* Genshin buttons are parchment pills: fully rounded, no hard border,
+     dark slate text on warm ivory. */
+  border: 1px solid rgb(201 168 106 / 55%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--cream-hi), var(--cream));
+  color: var(--text);
+  /* Candy-button depth: light pooled on the top edge, a darker rim
+     along the bottom — the pill reads as glazed, not stamped-flat. */
+  box-shadow:
+    var(--shadow-raised-soft),
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    inset 0 -2px 0 rgb(138 109 58 / 16%);
+  padding: 6px 16px;
+  font-family: var(--font-ui);
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: box-shadow var(--motion-duration) ease-out, transform var(--motion-duration) ease-out;
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: linear-gradient(180deg, #fdf8ea, var(--cream-hi));
+    border-color: var(--accent);
+    color: var(--accent-dark);
+    transform: translateY(-1px);
+  }
+}
+
+.btn:active,
+.btn[aria-pressed='true'] {
+  box-shadow: var(--shadow-inset-soft);
+  transform: translateY(1px) scale(0.96);
+}
+
+/* Disabled verbs (e.g. undo with empty history, controls during a
+   replay) stay visible but inert — no hover lift, no click-through. */
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+
+*:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

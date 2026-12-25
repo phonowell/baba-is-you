@@ -1,0 +1,546 @@
+/* ── Menu screen ────────────────────────────────────────────────
+   A single centered column floats on the ink backdrop: hero title,
+   sliding window of parchment pill rows, kbd-chip hints. */
+.menu-screen {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 44px 20px 32px;
+}
+
+/* Layered atmosphere behind the menu: a warm halo crowning the title,
+   the faint diagonal weave the reference backdrop wears, and a soft
+   vignette pinning the eye to the centered column. All static — one
+   paint, no animation cost. */
+.menu-screen::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 56% 34% at 50% -2%, rgb(201 168 106 / 15%), transparent 70%),
+    radial-gradient(ellipse 75% 45% at 50% 0%, rgb(150 180 220 / 9%), transparent 70%),
+    repeating-linear-gradient(
+      135deg,
+      rgb(211 188 142 / 4%) 0 1px,
+      transparent 1px 11px
+    ),
+    radial-gradient(ellipse 105% 90% at 50% 42%, transparent 58%, rgb(8 12 20 / 45%));
+}
+
+/* Drifting stardust — sparse gold motes on an oversized layer so the
+   slow translate never exposes an edge. Compositor transform only; the
+   menu has no other ambient motion, this is what makes it feel lit. */
+.menu-screen::after {
+  content: '';
+  position: fixed;
+  inset: -64px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.3px 1.3px at 8% 18%, rgb(240 228 190 / 55%), transparent 100%),
+    radial-gradient(1px 1px at 15% 64%, rgb(220 210 190 / 40%), transparent 100%),
+    radial-gradient(1.6px 1.6px at 22% 38%, rgb(240 228 190 / 50%), transparent 100%),
+    radial-gradient(1px 1px at 31% 80%, rgb(210 200 180 / 35%), transparent 100%),
+    radial-gradient(1.2px 1.2px at 38% 12%, rgb(240 228 190 / 45%), transparent 100%),
+    radial-gradient(1px 1px at 45% 55%, rgb(220 210 190 / 38%), transparent 100%),
+    radial-gradient(1.5px 1.5px at 52% 28%, rgb(240 228 190 / 52%), transparent 100%),
+    radial-gradient(1px 1px at 58% 70%, rgb(215 205 185 / 36%), transparent 100%),
+    radial-gradient(1.3px 1.3px at 66% 16%, rgb(240 228 190 / 48%), transparent 100%),
+    radial-gradient(1px 1px at 72% 48%, rgb(220 210 190 / 40%), transparent 100%),
+    radial-gradient(1.4px 1.4px at 79% 84%, rgb(240 228 190 / 44%), transparent 100%),
+    radial-gradient(1px 1px at 85% 32%, rgb(215 205 185 / 38%), transparent 100%),
+    radial-gradient(1.2px 1.2px at 91% 60%, rgb(240 228 190 / 46%), transparent 100%),
+    radial-gradient(1px 1px at 6% 78%, rgb(210 200 180 / 34%), transparent 100%),
+    radial-gradient(1.4px 1.4px at 27% 90%, rgb(240 228 190 / 42%), transparent 100%),
+    radial-gradient(1px 1px at 63% 92%, rgb(215 205 185 / 35%), transparent 100%),
+    radial-gradient(1.3px 1.3px at 88% 12%, rgb(240 228 190 / 40%), transparent 100%),
+    radial-gradient(1px 1px at 48% 85%, rgb(220 210 190 / 36%), transparent 100%);
+  animation: star-drift 110s linear infinite alternate;
+}
+
+@keyframes star-drift {
+  from { transform: translate3d(0, 0, 0); opacity: 0.7; }
+  to { transform: translate3d(-46px, 26px, 0); opacity: 1; }
+}
+
+/* margin:auto centers the column on both axes and collapses to 0 when
+   content overflows, so short viewports scroll instead of clipping.
+   position:relative keeps content painted above the fixed ::before. */
+.menu-inner {
+  position: relative;
+  margin: auto;
+  width: min(880px, 100%);
+  text-align: center;
+}
+
+.menu-header {
+  margin-bottom: 26px;
+}
+
+/* A spark above the wordmark — the small heraldic crest that keeps the
+   title block reading as a logo, not a heading. */
+.menu-header::before {
+  content: '✦';
+  display: block;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1;
+  text-shadow: 0 0 10px rgb(201 168 106 / 70%);
+  animation: crest-bob 5.5s ease-in-out infinite;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 5.8vw, 50px);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  /* Warm gilt lettering with a slow sheen sweep — the logo gleam every
+     Genshin title treatment carries. background-clip turns the glyphs
+     into the gradient's mask; drop-shadow filters (not text-shadow,
+     which would ghost through the transparent fill) cast depth behind. */
+  background: linear-gradient(
+    110deg,
+    #efe3c2 36%,
+    #fbf3dc 46%,
+    #e3c383 50%,
+    #fbf3dc 54%,
+    #efe3c2 64%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter:
+    drop-shadow(0 2px 8px rgb(10 16 28 / 70%))
+    drop-shadow(0 0 22px rgb(201 168 106 / 28%));
+  animation: title-sheen 7s ease-in-out infinite;
+}
+
+/* One narrow bright band slides through the gilt, then rests — the
+   pauses keep it a shimmer, not a marquee. */
+@keyframes title-sheen {
+  0%, 20% { background-position: 130% 0; }
+  62%, 100% { background-position: -60% 0; }
+}
+
+.menu-flourish {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 230px;
+  margin: 16px auto 12px;
+  color: var(--accent);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.menu-flourish::before,
+.menu-flourish::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(to right, transparent, rgb(201 168 106 / 75%));
+}
+
+.menu-flourish::after {
+  transform: scaleX(-1);
+}
+
+.menu-count {
+  margin: 0;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  letter-spacing: 0.38em;
+  text-indent: 0.38em;
+}
+
+/* The level list is a numbered checkerboard — dense parchment tiles,
+   alternating tint on (row+col) parity like a board. */
+.menu-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  /* Every level is rendered; the grid itself scrolls inside the stretched
+     column instead of windowing rows. */
+  grid-auto-rows: 54px;
+  gap: 8px;
+  /* The block padding is the dissolve runway: cells travel through the
+     mask's transparent band before they join the readable grid, so a
+     resting row is never half-faded. scroll-padding keeps scrollIntoView
+     targets clear of the band too. */
+  padding: 22px 6px 22px 0;
+  scroll-padding-block: 22px;
+  /* Keyboard/Page jumps glide to the revealed cell instead of snapping
+     — reduced-motion still forces auto through the global rule. */
+  scroll-behavior: smooth;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(201 168 106 / 45%) transparent;
+  /* Scrolled cells dissolve at both edges — the fade doubles as the
+     affordance that the grid continues past the fold. */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+}
+
+.menu-grid::-webkit-scrollbar {
+  width: 6px;
+}
+
+.menu-grid::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(201 168 106 / 40%);
+}
+
+.menu-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 566 cells but ~30 on screen — skipped cells cost no paint/layout
+     work; the fixed row height makes their intrinsic size exact. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+  /* Squared parchment tiles with glazed-candy depth: light on the top
+     lip, a darker rim along the bottom, one soft drop shadow. */
+  border-radius: var(--radius-sm);
+  border: 1px solid rgb(138 109 58 / 20%);
+  background: linear-gradient(180deg, var(--cream), #e4d9c0);
+  color: var(--muted);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 50%),
+    inset 0 -2px 0 rgb(138 109 58 / 14%),
+    0 1px 3px rgb(15 20 30 / 30%);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  /* The transform springs past its target — the overshoot is the
+     difference between a hovered tile and a popped one. */
+  transition:
+    transform 170ms cubic-bezier(0.34, 1.5, 0.64, 1),
+    box-shadow var(--motion-duration) ease-out,
+    color var(--motion-duration) ease-out,
+    opacity var(--motion-duration) ease-out;
+}
+
+/* No recorded solution — the cell stays selectable but reads dimmed. */
+.menu-cell.no-solution {
+  opacity: 0.4;
+}
+
+/* Checkerboard parity: alternate cells sit one parchment shade deeper. */
+.menu-cell.alt {
+  background: linear-gradient(180deg, #e2d8bf, #d6c9aa);
+}
+
+/* Shared glaze — every tile carries the same top sheen as the selected
+   plaque (which adds a stronger layer on top). */
+.menu-cell::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 1px;
+  height: 42%;
+  border-radius: 7px 7px 12px 12px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 22%), transparent);
+  pointer-events: none;
+}
+
+.menu-cell:not(.selected):hover {
+  background: linear-gradient(180deg, var(--cream-hi), var(--cream));
+  border-color: rgb(201 168 106 / 70%);
+  color: var(--accent-dark);
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    inset 0 -2px 0 rgb(138 109 58 / 14%),
+    0 4px 12px rgb(15 20 30 / 35%),
+    0 0 12px rgb(201 168 106 / 30%);
+}
+
+/* Press squash — the tile gives under the pointer before the level
+   starts, the same give the buttons have. */
+.menu-cell:not(.selected):active,
+.menu-cell.selected:active {
+  transform: scale(0.94);
+}
+
+.menu-cell.selected {
+  /* Lit gold plaque against the parchment grid — bright = selected,
+     dim = no-solution, so the two states never compete. A slow pulse on
+     the aura keeps the plaque feeling alive (keyframes only, no RAF). */
+  color: #43340f;
+  font-weight: 700;
+  background: linear-gradient(180deg, #ecd7a8, var(--accent));
+  border-color: rgb(138 109 58 / 55%);
+  box-shadow:
+    inset 0 0 0 1px rgb(138 109 58 / 55%),
+    inset 0 1px 0 rgb(255 246 220 / 60%),
+    0 1px 3px rgb(15 20 30 / 30%),
+    0 0 18px rgb(201 168 106 / 55%);
+  /* plaque-land pops the tile once as the selection arrives (replays
+     on every in-place move); the glow then breathes on its own loop. */
+  animation:
+    plaque-land 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    plaque-glow 2.4s ease-in-out infinite;
+}
+
+/* Gloss pooled on the plaque's upper half — the glazed-candy finish the
+   plain tiles only hint at. */
+.menu-cell.selected::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 48%;
+  border-radius: 7px 7px 12px 12px;
+  background: linear-gradient(180deg, rgb(255 246 220 / 42%), transparent);
+  pointer-events: none;
+}
+
+/* A selected unsolvable cell keeps the gold plaque but tarnished — the
+   selection is still unmistakable, just visibly "lesser" than a solved
+   level's bright tile. */
+.menu-cell.no-solution.selected {
+  opacity: 0.75;
+}
+
+/* List and preview sit side by side: the level list scrolls its window on
+   the left while the selected board's thumbnail fills the matching height
+   on the right. */
+.menu-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  /* One height declaration owns both columns: the single row is a fixed
+     fraction of the viewport, both items stretch to it, and the full
+     level grid scrolls inside its cell — tops and bottoms can't drift. */
+  grid-template-rows: minmax(0, 1fr);
+  height: clamp(320px, 52vh, 440px);
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Selected-level preview: a navy well beside the list, framed by the same
+   gold keyline the cells wear. Height comes from the stretched row, so
+   the panel never resizes while the selection moves. Clicking it starts
+   the level. */
+.menu-preview {
+  position: relative;
+  margin: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid rgb(201 168 106 / 38%);
+  background: linear-gradient(180deg, rgb(24 33 48 / 82%), rgb(15 21 33 / 82%));
+  box-shadow:
+    inset 0 0 0 1px rgb(201 168 106 / 20%),
+    var(--shadow-raised-soft);
+  cursor: pointer;
+  transition: box-shadow var(--motion-duration) ease-out;
+}
+
+/* Selection moves re-arm this class from the draw loop: the frame dips
+   and the fresh thumbnail develops inside it — a page turn, kept quick
+   so rapid cursor travel never queues up. */
+.menu-preview.preview-swap {
+  animation: preview-swap 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.menu-preview.preview-swap .menu-preview-canvas {
+  animation: canvas-swap 300ms ease-out;
+}
+
+.menu-preview.preview-swap .menu-position {
+  animation: caption-swap 300ms ease-out;
+}
+
+/* A gold diamond studded on the top edge — the rivet Genshin hangs on
+   framed panels. It sits astride the border, so no cut-out is needed. */
+.menu-preview::before {
+  content: '◆';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--accent);
+  font-size: 9px;
+  line-height: 1;
+  text-shadow: 0 0 6px rgb(201 168 106 / 60%);
+}
+
+/* Sheen + corner brackets in one overlay: the diagonal glass streak,
+   then eight thin bars forming an L at each inner corner — the pinned-
+   filigree signature Genshin frames carry. */
+.menu-preview::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: calc(var(--radius) - 6px);
+  background:
+    linear-gradient(150deg, rgb(255 255 255 / 6%), transparent 30%),
+    linear-gradient(to right, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) left 0 top 0 / 11px 1.5px,
+    linear-gradient(to bottom, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) left 0 top 0 / 1.5px 11px,
+    linear-gradient(to right, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) right 0 top 0 / 11px 1.5px,
+    linear-gradient(to bottom, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) right 0 top 0 / 1.5px 11px,
+    linear-gradient(to right, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) left 0 bottom 0 / 11px 1.5px,
+    linear-gradient(to bottom, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) left 0 bottom 0 / 1.5px 11px,
+    linear-gradient(to right, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) right 0 bottom 0 / 11px 1.5px,
+    linear-gradient(to bottom, rgb(201 168 106 / 60%), rgb(201 168 106 / 60%)) right 0 bottom 0 / 1.5px 11px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .menu-preview:hover {
+    box-shadow:
+      inset 0 0 0 1.5px var(--accent),
+      var(--shadow-raised-soft),
+      0 0 16px rgb(201 168 106 / 30%);
+  }
+}
+
+/* The canvas absorbs whatever the fixed-height figure leaves after the
+   caption — the painter letterboxes inside. */
+.menu-preview-canvas {
+  display: block;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  background: #1b2433;
+  /* Soft inner shade at the frame's lip — the thumbnail sits *inside*
+     the frame, not flush on it. */
+  box-shadow: inset 0 0 26px rgb(8 12 20 / 45%);
+}
+
+/* The position readout captions the preview figure instead of standing
+   alone — same aria-live announcements, tighter margin. Serif italics
+   read like a plate inscription; the gold count stays upright. */
+.menu-position {
+  margin: 11px 4px 2px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-style: italic;
+  color: #aeb8ca;
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+
+.menu-position strong {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin-right: 12px;
+}
+
+.menu-hints {
+  margin-top: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+
+.menu-hint {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: #98a2b5;
+}
+
+.hint-label {
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+
+/* Entrance cascade — only rendered while .menu-enter is on the section
+   (fresh entry), so per-selection re-renders stay still. */
+.menu-enter .title {
+  animation: menu-item-in 300ms ease-out backwards;
+}
+
+.menu-enter .menu-flourish {
+  animation: menu-item-in 300ms ease-out backwards;
+  animation-delay: 90ms;
+}
+
+.menu-enter .menu-count {
+  animation: menu-item-in 300ms ease-out backwards;
+  animation-delay: 150ms;
+}
+
+/* All levels render at once, so the stagger saturates: cells above the
+   fold wave in, deeper cells share the capped delay. */
+.menu-enter .menu-cell {
+  animation: menu-item-in 260ms ease-out backwards;
+  animation-delay: min(calc(180ms + var(--row-i, 0) * 16ms), 560ms);
+}
+
+/* The entrance shorthand would otherwise displace the plaque's glow
+   loop for as long as .menu-enter stays on the screen — restate both,
+   the glow starting once the tile has risen. Selection moves replay
+   the small rise as their land cue. */
+.menu-enter .menu-cell.selected {
+  animation:
+    menu-item-in 260ms ease-out backwards,
+    plaque-glow 2.4s ease-in-out infinite;
+  animation-delay:
+    min(calc(180ms + var(--row-i, 0) * 16ms), 560ms),
+    calc(min(calc(180ms + var(--row-i, 0) * 16ms), 560ms) + 320ms);
+}
+
+.menu-enter .menu-preview {
+  animation: menu-item-in 260ms ease-out backwards;
+  animation-delay: 560ms;
+}
+
+.menu-enter .menu-hints {
+  animation: menu-item-in 260ms ease-out backwards;
+  animation-delay: 620ms;
+}
+
+/* Narrow windows: preview leads as the compact "current level" card,
+   the grid keeps full width underneath with its own scroll bound.
+   Fine pointers only — coarse-pointer screens always present landscape
+   (portrait phones are rotated into it), where the side-by-side layout
+   still fits but `max-width` would misread the unrotated viewport. */
+@media (max-width: 720px) and (pointer: fine) {
+  .menu-main {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    height: auto;
+  }
+  .menu-preview {
+    order: -1;
+  }
+  .menu-preview-canvas {
+    flex: none;
+    height: clamp(140px, 22vh, 180px);
+  }
+  .menu-grid {
+    max-height: 44vh;
+  }
+}

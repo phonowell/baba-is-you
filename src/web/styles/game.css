@@ -1,0 +1,401 @@
+.game-screen,
+.menu-screen {
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.game-screen {
+  padding-bottom: 60px;
+}
+
+body.game-3d-fullscreen .game-screen {
+  padding-bottom: 0;
+}
+
+body.game-3d-fullscreen .btn {
+  box-shadow: 0 2px 7px rgb(10 14 22 / 22%);
+  /* HUD chip floating bare over the board: each button is its own navy
+     glass chip — there is no bar behind it anymore. */
+  background: rgb(18 26 38 / 55%);
+  -webkit-backdrop-filter: blur(8px) saturate(1.25);
+  backdrop-filter: blur(8px) saturate(1.25);
+  border-color: rgb(201 168 106 / 32%);
+  color: #e8e4d8;
+}
+
+@media (hover: hover) {
+  body.game-3d-fullscreen .btn:hover {
+    background: rgb(18 26 38 / 72%);
+    border-color: rgb(201 168 106 / 55%);
+    color: #f6f1e7;
+  }
+}
+
+body.game-3d-fullscreen .reference-backdrop::before {
+  opacity: 0.25;
+}
+
+.status {
+  margin: 8px 0;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  transition: color 320ms ease-out;
+}
+
+/* Bottom chrome: the rules strip and the verb bar share one fixed
+   column pinned to the screen's lower edge, so the strip always rides
+   directly above the bar however tall the bar wraps. The stack itself
+   lets clicks through — only the bar's row claims pointer events. */
+.game-bottom-stack {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.game-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  padding-right: calc(16px + env(safe-area-inset-right, 0px));
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(16px + env(safe-area-inset-left, 0px));
+  pointer-events: auto;
+  /* No bar: the row floats bare over the board like the rules strip —
+     badge, status line and buttons each carry their own chip. */
+  /* Slides up when the game view mounts (mode or board change). */
+  animation: toolbar-in 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.game-toolbar .status {
+  margin: 0;
+  font-size: 0.88rem;
+  flex: 1;
+  min-width: 0;
+  /* The line elastic-spaces the bar and hugs the Controls chip on the
+     right, leaving level badge + Solution as the left cluster. */
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #e9edf2;
+  /* Bare text on the board — the shadow keeps the replay readout
+     readable over light terrain where the dark bar used to sit. */
+  text-shadow: 0 1px 3px rgb(10 14 22 / 70%), 0 0 10px rgb(10 14 22 / 35%);
+}
+
+/* Stage plate at the bar's left edge: a slim glass pill carrying the
+   level's menu number in gold serif and its name in italics — the HUD's
+   answer to a domain banner. */
+.level-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgb(201 168 106 / 40%);
+  background: rgb(18 26 38 / 55%);
+  -webkit-backdrop-filter: blur(8px) saturate(1.25);
+  backdrop-filter: blur(8px) saturate(1.25);
+  box-shadow:
+    0 2px 7px rgb(10 14 22 / 22%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+  /* The plate pops in a beat after the bar lands. */
+  animation: badge-in 320ms cubic-bezier(0.34, 1.4, 0.64, 1) 120ms backwards;
+}
+
+.level-badge-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: 0.1em;
+  color: #f0d68a;
+  font-variant-numeric: tabular-nums;
+}
+
+.level-badge-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: #d9dde5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 30vw;
+}
+
+/* In-game verb cluster between the status line and the Controls chip —
+   the pointer path for the keyboard commands. */
+.game-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.reference-btn {
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+
+/* Result card for win/lose/complete. The backdrop lets clicks fall through
+   so the board keeps taking swipes; only the card itself is interactive. */
+.outcome-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  /* Stage-dim: the board stays clickable through the backdrop, but the
+     edges fall dark so the verdict owns the spotlight. */
+  background: radial-gradient(ellipse 70% 62% at 50% 46%, transparent 46%, rgb(14 20 30 / 42%));
+  pointer-events: none;
+  z-index: 1100;
+  animation: backdrop-in 280ms ease-out;
+}
+
+.outcome-backdrop[hidden] {
+  display: none;
+}
+
+.outcome-card {
+  pointer-events: auto;
+  position: relative;
+  min-width: min(340px, 90vw);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  border: 1px solid rgb(201 168 106 / 55%);
+  border-radius: var(--radius);
+  /* Warm light pooled at the top of the card, as if the verdict were
+     lit from above — same lamp-over-panel trick as the menu halo. */
+  background:
+    radial-gradient(ellipse 75% 42% at 50% 0%, rgb(201 168 106 / 15%), transparent 72%),
+    linear-gradient(180deg, rgb(38 50 68 / 92%), rgb(30 42 58 / 92%));
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px rgb(201 168 106 / 30%);
+  padding: 26px 30px 22px;
+  text-align: center;
+  /* The verdict arrives ceremonially — a rise that settles with a
+     small overshoot, slower than the utility dialog. */
+  animation: outcome-in 460ms cubic-bezier(0.22, 1.15, 0.36, 1) backwards;
+}
+
+/* Gold diamond studded astride the top border — the rivet Genshin hangs
+   on its framed panels (same motif as the menu preview). */
+.outcome-card::after {
+  content: '◆';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--accent);
+  font-size: 9px;
+  line-height: 1;
+  text-shadow: 0 0 6px rgb(201 168 106 / 70%);
+}
+
+/* Fine inner keyline — the double-frame every Genshin result panel
+   wears. Purely decorative, so it never intercepts clicks. */
+.outcome-card::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgb(201 168 106 / 28%);
+  border-radius: calc(var(--radius) - 7px);
+  pointer-events: none;
+}
+
+.outcome-title {
+  margin: 0;
+  color: #f0d68a;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-shadow: 0 0 12px rgb(240 214 138 / 45%);
+  /* Tracking tightens and the blur lifts as the verdict "stamps" in. */
+  animation: verdict-in 520ms ease-out 60ms backwards;
+}
+
+/* Gilded flourish between verdict and verbs — a drawn ornament (thin
+   rules, curled ends, center diamond) replacing plain divider lines. */
+.outcome-ornament {
+  height: 15px;
+  margin: 8px 0 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 15'%3E%3Cg fill='none' stroke='%23c9a86a' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M14 7.5h48'/%3E%3Cpath d='M88 7.5h48'/%3E%3Cpath d='M62 7.5c-4-4.5-10-4.5-13-1.5'/%3E%3Cpath d='M88 7.5c4-4.5 10-4.5 13-1.5'/%3E%3Cpath d='M75 2l5.5 5.5L75 13l-5.5-5.5z'/%3E%3C/g%3E%3Ccircle cx='6' cy='7.5' r='1.5' fill='%23c9a86a'/%3E%3Ccircle cx='144' cy='7.5' r='1.5' fill='%23c9a86a'/%3E%3C/svg%3E") center / auto 15px no-repeat;
+  opacity: 0.85;
+  /* The flourish unrolls from its center diamond once the title lands. */
+  animation: ornament-in 380ms ease-out 220ms backwards;
+}
+
+.outcome-card[data-status='lose'] .outcome-title {
+  color: #e8a5a0;
+  text-shadow: none;
+}
+
+.outcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Verbs pop in sequence after the ornament — the staggered button row
+   every result screen uses to lead the eye to the primary verb. */
+.outcome-actions .outcome-btn {
+  animation: btn-in 280ms cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+}
+
+.outcome-actions .outcome-btn:nth-child(1) { animation-delay: 300ms; }
+.outcome-actions .outcome-btn:nth-child(2) { animation-delay: 360ms; }
+.outcome-actions .outcome-btn:nth-child(3) { animation-delay: 420ms; }
+.outcome-actions .outcome-btn:nth-child(4) { animation-delay: 480ms; }
+
+.outcome-btn[hidden] {
+  display: none;
+}
+
+.outcome-actions .outcome-btn.primary {
+  border-color: var(--accent-dark);
+  background: linear-gradient(180deg, #ecd7a8, var(--accent));
+  color: #43340f;
+  font-weight: 700;
+  /* The recommended verb breathes a soft aura — an invite, not a
+     strobe; joins the pop-in once the row stagger reaches it. */
+  animation:
+    btn-in 280ms cubic-bezier(0.34, 1.45, 0.64, 1) backwards,
+    primary-breathe 2.4s ease-in-out infinite;
+  animation-delay: 300ms, 800ms;
+}
+
+/* In fullscreen the glass-chip rule beats the plain primary colors on
+   specificity — restate the gold fill so "Next Level"/"Play" keep rank. */
+body.game-3d-fullscreen .outcome-btn.primary,
+body.game-3d-fullscreen .replay-confirm-btn.primary {
+  background: linear-gradient(180deg, #ecd7a8, var(--accent));
+  border-color: rgb(138 109 58 / 70%);
+  color: #43340f;
+}
+
+@media (hover: hover) {
+  body.game-3d-fullscreen .outcome-btn.primary:hover,
+  body.game-3d-fullscreen .replay-confirm-btn.primary:hover {
+    background: linear-gradient(180deg, #f4e3ba, #d4b478);
+    border-color: var(--accent-dark);
+    color: #33270a;
+  }
+}
+
+/* Glyph buttons (Solution's pixel bulb, the confirm's ▶ Play): the
+   icon names the verb's domain — reveal the answer vs. run it. */
+.replay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.btn-icon {
+  font-size: 0.78em;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Pixel icons draw at the glyph size and pick up the button's ink. */
+.btn-icon svg {
+  display: block;
+  height: 1em;
+  width: auto;
+}
+
+/* Solution's second-thought modal — a blocking dim like the reference
+   layer (clicks can't reach the board), topped by a compact card. */
+.replay-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  padding: 18px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 70% 62% at 50% 46%, transparent 46%, rgb(14 20 30 / 42%));
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  /* Above the reference dialog — asking costs nothing to stack. */
+  z-index: 1250;
+  animation: backdrop-in 240ms ease-out;
+}
+
+.replay-confirm-backdrop[hidden] {
+  display: none;
+}
+
+/* The card wears the reference dialog's cream panel — the app's idiom
+   for "it asks before it does" — at a smaller footprint. */
+.replay-confirm-dialog {
+  position: relative;
+  min-width: min(320px, 90vw);
+  max-width: 92vw;
+  background: linear-gradient(180deg, var(--cream-hi), var(--panel));
+  border: 1px solid rgb(201 168 106 / 65%);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px rgb(201 168 106 / 45%);
+  padding: 22px 26px 20px;
+  text-align: center;
+  animation: dialog-in 340ms cubic-bezier(0.34, 1.2, 0.64, 1);
+}
+
+/* Same gold rivet the framed panels wear — shared by the confirm and
+   reference dialogs. */
+.replay-confirm-dialog::before,
+.reference-dialog::before {
+  content: '◆';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--accent-dark);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.replay-confirm-title {
+  margin: 0;
+  color: var(--navy);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.replay-confirm-text {
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.replay-confirm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* The committing verb takes the result card's primary gold fill. */
+.replay-confirm-btn.primary {
+  border-color: var(--accent-dark);
+  background: linear-gradient(180deg, #ecd7a8, var(--accent));
+  color: #43340f;
+  font-weight: 700;
+}

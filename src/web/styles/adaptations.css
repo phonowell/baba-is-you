@@ -1,0 +1,118 @@
+::selection {
+  background: rgb(201 168 106 / 35%);
+}
+
+@media (max-width: 640px) {
+  .reference-dialog {
+    width: min(430px, 92vw);
+  }
+
+  .reference-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Coarse pointers (phones/tablets) ─────────────────────────────
+   Bigger tap targets, and the keyboard-centric hints trade places
+   with the touch ones. */
+@media (pointer: coarse) {
+  .btn {
+    padding: 10px 16px;
+  }
+
+  .key-controls {
+    display: none;
+  }
+
+  .touch-controls {
+    display: block;
+  }
+}
+
+/* Narrow bars: the status line takes its own row so the HUD buttons
+   keep their 44px targets instead of being squeezed out. */
+@media (max-width: 560px) {
+  .game-toolbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .game-toolbar .status {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+
+/* ── Forced landscape on portrait phones ──────────────────────────
+   The whole #app frame is rotated 90° so the game only ever presents
+   landscape; the sideways picture is itself the prompt to turn the
+   device. app.ts mirrors this query to un-rotate pointer deltas, and
+   position:fixed descendants (toolbar, dialogs) anchor to the rotated
+   frame because the transform makes #app their containing block. */
+@media (orientation: portrait) and (pointer: coarse) {
+  #app {
+    position: fixed;
+    top: -100vw;
+    top: -100dvw;
+    left: 0;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    transform: rotate(90deg);
+    transform-origin: bottom left;
+    overflow-y: auto;
+  }
+
+  .reference-dialog {
+    width: min(560px, 90%);
+    max-height: min(80%, 760px);
+  }
+
+  .reference-body {
+    grid-template-columns: 1fr;
+  }
+
+  .outcome-card {
+    min-width: min(340px, 90%);
+  }
+
+  /* App edges land on different physical edges once rotated: the
+     toolbar's bottom is the physical left, its right is the physical
+     bottom (home bar), its left is the physical top (notch). The rules
+     strip's side insets map the same way: app right → physical bottom,
+     app left → physical top. */
+  .rules-hud {
+    padding-left: calc(12px + env(safe-area-inset-top, 0px));
+    padding-right: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .game-toolbar {
+    padding-top: calc(10px + env(safe-area-inset-right, 0px));
+    padding-right: calc(16px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(10px + env(safe-area-inset-left, 0px));
+    padding-left: calc(16px + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* Menu↔game dissolve: the leaving screen sinks a touch while the
+   arriving one settles from a slight lift — a scene change with
+   weight instead of a hard cut. Only full re-renders take this path;
+   in-place selection updates skip the snapshot entirely. */
+::view-transition-old(root) {
+  animation: vt-out 240ms ease-in both;
+}
+
+::view-transition-new(root) {
+  animation: vt-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

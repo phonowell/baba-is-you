@@ -94,13 +94,17 @@ const minifyInlineShaderTemplates = (value: string) =>
       return `${prefix}${minifyGlsl(body)}${suffix}`
     },
   )
-const minifyCss = async (value: string) => {
-  const result = await transform(value, {
-    loader: 'css',
+const bundleCss = async () => {
+  const result = await build({
+    entryPoints: [stylePath],
+    bundle: true,
+    write: false,
     minify: true,
     legalComments: 'none',
   })
-  return result.code.trim()
+  const [css] = result.outputFiles
+  if (!css) throw new Error('Missing bundled stylesheet')
+  return css.text.trim()
 }
 const minifyHtml = (value: string) => {
   const rawBlocks: string[] = []
@@ -509,7 +513,7 @@ const renderLoader = (): Promise<string> => {
 `)
 }
 
-const css = await minifyCss(await readFile(stylePath, 'utf8'))
+const css = await bundleCss()
 const loaderCode = await renderLoader()
 
 // ── Favicon ─────────────────────────────────────────────────────────

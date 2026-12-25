@@ -199,9 +199,9 @@ const SPRITE_ALIASES: Record<string, string> = {
 const main = async (): Promise<void> => {
   const dataDir =
     argValue('data-dir') ?? path.join('data', 'Baba Is You', 'Data')
-  const outPath =
-    argValue('out') ??
-    path.join('src', 'web', 'pixel-sprites', 'data', 'objects-official.ts')
+  const spriteDataDir = path.join('src', 'web', 'pixel-sprites', 'data')
+  const registry = path.join(spriteDataDir, 'objects-official.ts')
+  const outPath = argValue('out') ?? registry
   const spritesDir = path.join(dataDir, 'Sprites')
 
   const files = await fs.readdir(spritesDir)
@@ -216,20 +216,26 @@ const main = async (): Promise<void> => {
   // names on argv after `--names`, defaulting to scanning levels-data.
   let wanted: string[] = []
   const namesIndex = process.argv.indexOf('--names')
+  const existing = new Set<string>()
+  const requiredBases = new Set<string>()
+  if (namesIndex < 0 || path.resolve(outPath) === path.resolve(registry)) {
+    for (const dataFile of await fs.readdir(spriteDataDir)) {
+      if (!dataFile.endsWith('.ts') || dataFile === 'objects-official.ts') continue
+      const src = await fs.readFile(path.join(spriteDataDir, dataFile), 'utf8')
+      for (const match of src.matchAll(/^ {2}([a-z_0-9]+):/gm))
+        existing.add(match[1] ?? '')
+      // Recolored sprites still need their source even when no level names it.
+      for (const match of src.matchAll(/\bofficial\(['"]([a-z_0-9]+)['"]\)/g))
+        requiredBases.add(match[1] ?? '')
+    }
+  }
+
   if (namesIndex >= 0) {
     wanted = process.argv.slice(namesIndex + 1).filter((arg) => !arg.startsWith('--'))
   } else {
     const levelsDir = path.join('src', 'levels-data')
-    const existing = new Set<string>()
-    for (const dataFile of ['objects.ts', 'creatures.ts', 'terrain.ts', 'misc.ts']) {
-      const src = await fs.readFile(
-        path.join('src', 'web', 'pixel-sprites', 'data', dataFile),
-        'utf8',
-      )
-      for (const match of src.matchAll(/^ {2}([a-z_0-9]+):/gm))
-        existing.add(match[1] ?? '')
-    }
-    const seen = new Set<string>()
+    wanted.push(...requiredBases)
+    const seen = new Set(requiredBases)
     for (const chunk of await fs.readdir(levelsDir)) {
       if (!chunk.endsWith('.ts')) continue
       const src = await fs.readFile(path.join(levelsDir, chunk), 'utf8')
@@ -242,6 +248,14 @@ const main = async (): Promise<void> => {
       }
     }
     wanted.sort()
+  }
+
+  // A partial registry breaks module initialization for every recolored sprite.
+  const missing = [...requiredBases].filter(
+    (name) => !wanted.includes(name) || !bases.has(SPRITE_ALIASES[name] ?? name),
+  )
+  if (missing.length) {
+    throw new Error(`Missing required sprite bases: ${missing.join(', ')}`)
   }
 
   const entries: Array<{ name: string; sprite: Awaited<ReturnType<typeof spriteFor>> }> = []

@@ -1,0 +1,241 @@
+.reference-backdrop {
+  position: fixed;
+  inset: 0;
+  padding: 18px;
+  display: grid;
+  place-items: center;
+  /* Navy dim like the Genshin menu backdrop, softened so the board still
+     shows through. */
+  background: rgb(28 38 54 / 58%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  z-index: 1200;
+  animation: backdrop-in 240ms ease-out;
+}
+
+.reference-backdrop[hidden] {
+  display: none;
+}
+
+.reference-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    rgb(211 188 142 / 10%) 0,
+    rgb(211 188 142 / 10%) 6px,
+    rgb(90 110 140 / 8%) 6px,
+    rgb(90 110 140 / 8%) 12px
+  );
+  pointer-events: none;
+}
+
+.reference-dialog {
+  position: relative;
+  /* Controls-only now that rules moved to the board HUD — a slimmer
+     single-column panel fits the remaining content. */
+  width: min(520px, 92vw);
+  max-height: min(82vh, 720px);
+  max-height: min(82dvh, 720px);
+  /* Column flex pins the header; the body carries the scroll so the
+     title and close button stay put while the controls list moves. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--cream-hi), var(--panel));
+  border: 1px solid rgb(201 168 106 / 65%);
+  border-radius: var(--radius);
+  /* Hairline gold keyline inside the edge — the fine filigree Genshin
+     panels use instead of chunky borders. */
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px rgb(201 168 106 / 45%);
+  animation: dialog-in 340ms cubic-bezier(0.34, 1.2, 0.64, 1);
+}
+
+/* Gold rivet astride the top edge — the same panel motif the confirm
+   dialog wears (the shared rule lives with it). */
+.reference-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgb(201 168 106 / 45%);
+  background: linear-gradient(
+    180deg,
+    rgb(201 168 106 / 24%),
+    rgb(201 168 106 / 10%)
+  );
+}
+
+.reference-title {
+  margin: 0;
+  color: var(--navy);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.reference-title::before {
+  content: '◆';
+  margin-right: 10px;
+  color: var(--accent);
+  font-size: 0.75em;
+}
+
+/* Round X close — keeps the navy fill the fullscreen .btn override
+   below supplies, just shrunk to an icon target. */
+.reference-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.reference-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 24px;
+  align-items: start;
+}
+
+.reference-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Close reads as the dark Genshin-style X control on the cream panel.
+   Scoped under game-3d-fullscreen so it beats the glass HUD chip rule. */
+body.game-3d-fullscreen .reference-header .btn {
+  background: var(--navy);
+  border-color: transparent;
+  color: var(--cream);
+}
+
+@media (hover: hover) {
+  body.game-3d-fullscreen .reference-header .btn:hover {
+    background: var(--navy-soft);
+    color: var(--cream-hi);
+  }
+}
+
+/* Section captions: small caps with a gold diamond and a fading
+   hairline, like the dividers under Genshin panel headers. */
+.reference-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 9px;
+  color: var(--accent-dark);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.reference-subtitle::before {
+  content: '◆';
+  color: var(--accent);
+  font-size: 0.8em;
+}
+
+.reference-subtitle::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgb(201 168 106 / 55%),
+    rgb(201 168 106 / 0%)
+  );
+}
+
+/* Controls list reuses the menu's kbd-chip hint items, recolored for the
+   cream dialog: each row becomes a card, the chip keeps gold-on-cream. */
+.controls-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.controls-list .hint-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 34%);
+  border: 1px solid rgb(138 109 58 / 16%);
+}
+
+.controls-list .hint-item kbd {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(138 109 58 / 50%);
+  background: rgb(201 168 106 / 18%);
+  color: var(--accent-dark);
+  white-space: nowrap;
+  box-shadow: inset 0 -1.5px 0 rgb(138 109 58 / 22%);
+}
+
+/* Rows cascade in reading order once the dialog springs open — the
+   delay sits past the panel's own overshoot so they don't compete. */
+.reference-dialog .controls-list .hint-item {
+  animation: row-in 240ms ease-out backwards;
+}
+
+.reference-dialog .controls-list .hint-item:nth-child(1) { animation-delay: 120ms; }
+.reference-dialog .controls-list .hint-item:nth-child(2) { animation-delay: 160ms; }
+.reference-dialog .controls-list .hint-item:nth-child(3) { animation-delay: 200ms; }
+.reference-dialog .controls-list .hint-item:nth-child(4) { animation-delay: 240ms; }
+.reference-dialog .controls-list .hint-item:nth-child(5) { animation-delay: 280ms; }
+.reference-dialog .controls-list .hint-item:nth-child(n+6) { animation-delay: 320ms; }
+
+/* Touch controls section in the reference dialog — coarse pointers swap
+   it in for the keyboard table (media block below). */
+.touch-controls {
+  display: none;
+}
+
+/* kbd-chip hint items — the reference dialog's control rows wear these,
+   recolored per-context (see .controls-list .hint-item kbd). */
+.hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint-item kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(201 168 106 / 45%);
+  background: rgb(248 242 226 / 8%);
+  color: var(--cream);
+  /* Keycap rim — the chip reads as a pressable key, not a text label. */
+  box-shadow:
+    inset 0 -1.5px 0 rgb(0 0 0 / 25%),
+    inset 0 1px 0 rgb(255 255 255 / 9%);
+}

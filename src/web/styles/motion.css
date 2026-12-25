@@ -1,0 +1,153 @@
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Panels spring open past their rest pose, then settle — the small
+   overshoot is what makes a panel feel placed, not faded in. */
+@keyframes dialog-in {
+  0% { opacity: 0; transform: scale(0.88) translateY(-10px); }
+  55% { opacity: 1; transform: scale(1.015) translateY(1px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* The verdict card rises further and lands harder than a utility
+   dialog — it is the level's epilogue, not a settings sheet. */
+@keyframes outcome-in {
+  0% { opacity: 0; transform: translateY(20px) scale(0.9); }
+  55% { opacity: 1; transform: translateY(-3px) scale(1.012); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* Verdict stamp: wide tracking and a haze that tighten into focus. */
+@keyframes verdict-in {
+  0% { opacity: 0; letter-spacing: 0.5em; filter: blur(4px); }
+  100% { opacity: 1; filter: blur(0); }
+}
+
+/* The divider flourish unrolls outward from its center diamond. */
+@keyframes ornament-in {
+  0% { opacity: 0; transform: scaleX(0.25); }
+  100% { opacity: 0.85; transform: none; }
+}
+
+/* Result verbs pop like the menu tiles they echo. */
+@keyframes btn-in {
+  0% { opacity: 0; transform: translateY(8px) scale(0.86); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* The primary verb's aura breathes between dim and candlelit — pairs
+   with the btn-in pop via a delay, so the glow starts after landing. */
+@keyframes primary-breathe {
+  0%, 100% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 246 220 / 55%),
+      inset 0 -2px 0 rgb(138 109 58 / 22%),
+      0 0 0 rgb(201 168 106 / 0%);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 246 220 / 55%),
+      inset 0 -2px 0 rgb(138 109 58 / 22%),
+      0 0 18px rgb(201 168 106 / 60%);
+  }
+}
+
+/* Controls rows cascade once the dialog is up — scanning order. */
+@keyframes row-in {
+  0% { opacity: 0; transform: translateX(-8px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* The rules strip settles upward into place above the bottom bar. */
+@keyframes hud-in {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* The stage plate pops like a pinned badge. */
+@keyframes badge-in {
+  0% { opacity: 0; transform: scale(0.72) translateY(7px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* A newly selected plaque lands with a small squash-and-flash. */
+@keyframes plaque-land {
+  0% { transform: scale(1.14); filter: brightness(1.35); }
+  100% { transform: none; filter: none; }
+}
+
+/* Level mount: the board relaxes from a breath of zoom — the camera
+   settling onto the puzzle. */
+@keyframes board-in {
+  0% { opacity: 0.35; transform: scale(1.03); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* Preview swap: the framed thumbnail turns the page on a selection
+   move — a quick dip, not a wipe, so fast cursor travel stays snappy. */
+@keyframes preview-swap {
+  0% { transform: scale(0.982); }
+  100% { transform: none; }
+}
+
+@keyframes canvas-swap {
+  0% { opacity: 0.2; transform: scale(0.965); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes caption-swap {
+  0% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* The ✦ crest drifts gently above the wordmark — a slow float that
+   keeps the header alive between sheen passes. */
+@keyframes crest-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* Mode-switch view transitions: the old screen sinks and dims while
+   the new one settles in from a slight lift — a dissolve with weight. */
+@keyframes vt-out {
+  to { opacity: 0; transform: scale(0.985); }
+}
+
+@keyframes vt-in {
+  from { opacity: 0; transform: scale(1.02); }
+}
+
+/* Menu entrance: soft rise used by the header, each list item (staggered
+   via --row-i), and the footer. Scoped under .menu-enter so selection
+   re-renders never replay it. */
+@keyframes menu-item-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes toolbar-in {
+  0% { transform: translateY(100%); }
+  70% { transform: translateY(-3px); }
+  100% { transform: none; }
+}
+
+/* Selected menu plaque: the aura breathes between a candle and a lamp.
+   Only the outermost shadow animates — the inset keylines stay still. */
+@keyframes plaque-glow {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1px rgb(138 109 58 / 55%),
+      inset 0 1px 0 rgb(255 246 220 / 60%),
+      0 1px 3px rgb(15 20 30 / 30%),
+      0 0 12px rgb(201 168 106 / 40%);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px rgb(138 109 58 / 55%),
+      inset 0 1px 0 rgb(255 246 220 / 60%),
+      0 1px 3px rgb(15 20 30 / 30%),
+      0 0 24px rgb(201 168 106 / 70%);
+  }
+}
