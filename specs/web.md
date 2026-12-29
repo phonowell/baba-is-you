@@ -88,6 +88,10 @@
 
 验收：`src/web/board-3d-mount.test.ts`
 
+释放时取消尚未执行的空闲预加载及其定时器回退。释放后迟到的回调和加载结果均不能新建渲染器或执行预热。
+
+验收：`src/web/app-lifecycle.test.ts` `src/web/board-3d-mount.test.ts` 核对 cancels scheduled preload、ignores preload after disposal 和 disposal during loading。
+
 ### WEB-011 静止棋盘不维持连续帧循环
 
 回合过渡或短时特效播放时可以连续请求帧。仅有待机动作或精灵换帧时按慢速计时器更新，不单独维持连续 RAF。卸载时取消帧请求和精灵计时器。

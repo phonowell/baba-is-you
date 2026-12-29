@@ -68,7 +68,9 @@ updates cheap fields in place. View transitions honor reduced motion.
 
 `board-3d-mount.ts` imports the 3D stack lazily, guards asynchronous mount work
 against unmount/dispose and supports retry after failure. Menu-idle preload can
-prepare the renderer before entering a level. Runtime/resource ownership,
+prepare the renderer before entering a level. Permanent exit cancels the idle
+callback or fallback timer. A late module cannot create a renderer after disposal.
+Runtime/resource ownership,
 render scheduling and visual policy belong to [the renderer page](./rendering-3d.md).
 
 ## Replay UI and async work

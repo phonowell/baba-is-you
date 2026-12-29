@@ -81,7 +81,7 @@ describe('createLazyBoard3d', () => {
   })
 
   it('drops a pending mount when the board was unmounted before arrival', async () => {
-    const { calls } = makeRenderer()
+    const { renderer, calls } = makeRenderer()
     const mod = deferred<Board3dLazyModule>()
     const el = board()
     let current: HTMLElement | null = el
@@ -94,9 +94,7 @@ describe('createLazyBoard3d', () => {
     lazy.mountAndSync(el, state())
     lazy.unmount()
     current = null
-    mod.resolve({
-      createBoard3dRenderer: () => makeRenderer().renderer,
-    })
+    mod.resolve({ createBoard3dRenderer: () => renderer })
     await flush()
 
     assert.deepEqual(calls, [])
@@ -163,6 +161,44 @@ describe('createLazyBoard3d', () => {
     lazy.mountAndSync(board(), state())
     await flush()
     assert.deepEqual(calls.filter((c) => c.startsWith('mount')).length, 1)
+  })
+
+  it('ignores preload after disposal without fetching a module', async () => {
+    let loads = 0
+    const lazy = createLazyBoard3d({
+      loadModule: () => {
+        loads += 1
+        return Promise.resolve({ createBoard3dRenderer: () => makeRenderer().renderer })
+      },
+      isCurrentBoard: () => true,
+      latestState: state,
+    })
+    lazy.dispose()
+    lazy.preload()
+    await flush()
+    assert.equal(loads, 0)
+  })
+
+  it('disposal during loading prevents creation for both preload and mount', async () => {
+    const mod = deferred<Board3dLazyModule>()
+    const lazy = createLazyBoard3d({
+      loadModule: () => mod.promise,
+      isCurrentBoard: () => true,
+      latestState: state,
+    })
+    lazy.preload()
+    lazy.mountAndSync(board(), state())
+    lazy.dispose()
+    let created = 0
+    mod.resolve({
+      createBoard3dRenderer: () => {
+        created += 1
+        return makeRenderer().renderer
+      },
+    })
+    await flush()
+    assert.equal(created, 0)
+    assert.equal(lazy.renderer(), null)
   })
 
   it('preload builds the renderer and warms shaders ahead of mount', async () => {

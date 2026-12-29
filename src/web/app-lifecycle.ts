@@ -5,12 +5,13 @@ type AppLifecycleDeps = {
   handleRootClick: (event: MouseEvent) => void
   // Menu cell hover: pointerover (not pointermove — the swipe pipeline
   // already owns that channel) so each cell entry selects it once.
-  handleRootPointerOver?: (event: PointerEvent) => void
+  handleRootPointerOver: (event: PointerEvent) => void
   handleWindowKeydown: (event: KeyboardEvent) => void
-  pointerHandlers?: AppPointerHandlers | null
+  pointerHandlers: AppPointerHandlers
   draw: () => void
+  preloadBoard3d: () => void
   disposeBoard3d: () => void
-  onDispose?: () => void
+  onDispose: () => void
 }
 
 export const registerAppLifecycle = (
@@ -20,16 +21,27 @@ export const registerAppLifecycle = (
   const {
     root,
     handleRootClick,
-    handleRootPointerOver = null,
+    handleRootPointerOver,
     handleWindowKeydown,
-    pointerHandlers = null,
+    pointerHandlers,
     draw,
+    preloadBoard3d,
     disposeBoard3d,
     onDispose,
   } = deps
 
   const listeners = new AbortController()
   const { signal } = listeners
+  // The menu can warm shaders while idle. Keep the cancellation handle
+  // with the other per-page resources, including on the timer fallback.
+  if (target.requestIdleCallback && target.cancelIdleCallback) {
+    const id = target.requestIdleCallback(preloadBoard3d)
+    signal.addEventListener('abort', () => target.cancelIdleCallback(id))
+  } else {
+    const id = target.setTimeout(preloadBoard3d, 300)
+    signal.addEventListener('abort', () => target.clearTimeout(id))
+  }
+
   let resizeTimer = 0
   const handleWindowResize = (): void => {
     target.clearTimeout(resizeTimer)
@@ -41,20 +53,16 @@ export const registerAppLifecycle = (
     listeners.abort()
     target.clearTimeout(resizeTimer)
     disposeBoard3d()
-    onDispose?.()
+    onDispose()
   }
 
   root.addEventListener('click', handleRootClick, { signal })
-  if (handleRootPointerOver) {
-    root.addEventListener('pointerover', handleRootPointerOver, { signal })
-  }
-  if (pointerHandlers) {
-    root.addEventListener('pointerdown', pointerHandlers.onPointerDown, { signal })
-    root.addEventListener('pointermove', pointerHandlers.onPointerMove, { signal })
-    root.addEventListener('pointerup', pointerHandlers.onPointerUp, { signal })
-    root.addEventListener('pointercancel', pointerHandlers.onPointerCancel, { signal })
-    root.addEventListener('pointerleave', pointerHandlers.onPointerLeave, { signal })
-  }
+  root.addEventListener('pointerover', handleRootPointerOver, { signal })
+  root.addEventListener('pointerdown', pointerHandlers.onPointerDown, { signal })
+  root.addEventListener('pointermove', pointerHandlers.onPointerMove, { signal })
+  root.addEventListener('pointerup', pointerHandlers.onPointerUp, { signal })
+  root.addEventListener('pointercancel', pointerHandlers.onPointerCancel, { signal })
+  root.addEventListener('pointerleave', pointerHandlers.onPointerLeave, { signal })
   // Prevent Android's long-press context menu from interrupting swipes.
   root.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
   target.addEventListener('keydown', handleWindowKeydown, { signal })

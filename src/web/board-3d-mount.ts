@@ -30,46 +30,31 @@ type LazyBoard3dOptions = {
 export const createLazyBoard3d = (options: LazyBoard3dOptions): LazyBoard3d => {
   const { loadModule, isCurrentBoard, latestState } = options
 
-  let modulePromise: Promise<Board3dLazyModule> | null = null
-  let rendererPromise: Promise<Board3dRendererRuntime> | null = null
+  let rendererPromise: Promise<Board3dRendererRuntime | null> | null = null
   let renderer: Board3dRendererRuntime | null = null
   let pendingBoard: HTMLElement | null = null
-  let mountQueued = false
   let disposed = false
 
-  const loadModuleOnce = (): Promise<Board3dLazyModule> =>
-    (modulePromise ??= loadModule())
+  // Mount and menu preload share one creation attempt. A failed import or
+  // WebGL setup is retryable. Disposal also invalidates an in-flight import.
+  const ensureRenderer = (): Promise<Board3dRendererRuntime | null> =>
+    (rendererPromise ??= loadModule()
+      .then((mod) => {
+        if (disposed) return null
+        renderer = mod.createBoard3dRenderer()
+        return renderer
+      })
+      .catch(() => {
+        rendererPromise = null
+        return null
+      }))
 
-  const ensureRenderer = (): Promise<Board3dRendererRuntime> =>
-    (rendererPromise ??= loadModuleOnce().then((mod) => {
-      const created = mod.createBoard3dRenderer()
-      // chunk 在途时 dispose() 已跑过——此刻创建出的 WebGL 上下文无人持有，
-      // 立即拆掉，避免漏一个永不被引用的渲染器。
-      if (disposed) {
-        created.dispose()
-        return created
-      }
-      renderer = created
-      return created
-    }))
-
-  const applyPendingMount = (ready: Board3dRendererRuntime): void => {
-    mountQueued = false
+  const applyPendingMount = (ready: Board3dRendererRuntime | null): void => {
     const board = pendingBoard
-    if (disposed || !board || !isCurrentBoard(board)) return
+    pendingBoard = null
+    if (!ready || disposed || !board || !isCurrentBoard(board)) return
     ready.mount(board)
     ready.sync(latestState())
-  }
-
-  const queueMount = (): void => {
-    if (mountQueued) return
-    mountQueued = true
-    void ensureRenderer().then(applyPendingMount, () => {
-      // 加载失败（如部署态拉取被拒）：复位缓存，让下一次挂载重试。
-      mountQueued = false
-      rendererPromise = null
-      modulePromise = null
-    })
   }
 
   return {
@@ -80,8 +65,8 @@ export const createLazyBoard3d = (options: LazyBoard3dOptions): LazyBoard3d => {
         renderer.sync(state)
         return
       }
+      if (!pendingBoard) void ensureRenderer().then(applyPendingMount)
       pendingBoard = board
-      queueMount()
     },
     unmount: () => {
       pendingBoard = null
@@ -96,19 +81,15 @@ export const createLazyBoard3d = (options: LazyBoard3dOptions): LazyBoard3d => {
     },
     renderer: () => renderer,
     preload: () => {
-      void ensureRenderer()
-        .then((ready) => {
-          try {
-            ready.prewarm()
-          } catch {
-            // 预热只是优化项——失败意味着首帧照付编译成本，不影响渲染器。
-          }
-        })
-        .catch(() => {
-          // 加载/创建失败不留毒化的缓存 Promise——后续挂载重试。
-          modulePromise = null
-          rendererPromise = null
-        })
+      if (disposed) return
+      void ensureRenderer().then((ready) => {
+        if (!ready || disposed) return
+        try {
+          ready.prewarm()
+        } catch {
+          // Warm-up is optional. The first visible render can compile instead.
+        }
+      })
     },
   }
 }

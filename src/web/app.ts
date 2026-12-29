@@ -336,9 +336,8 @@ const disposeApp = registerAppLifecycle({
   handleWindowKeydown,
   pointerHandlers,
   draw,
-  disposeBoard3d: () => {
-    board3d.dispose()
-  },
+  preloadBoard3d: board3d.preload,
+  disposeBoard3d: board3d.dispose,
   onDispose: () => {
     unsubscribeDraw()
     unsubscribeBoardHover()
@@ -377,12 +376,3 @@ appGlobal.__babaProbe = () => {
 }
 
 draw()
-
-// Fetch + compile the 3D chunk while the menu sits idle, then build the
-// renderer and pre-warm every shader program — the first board mount no
-// longer pays the compile storm on the critical path. The canvas stays
-// detached from the DOM until mount, so nothing is visible.
-const scheduleIdle =
-  globalThis.requestIdleCallback?.bind(globalThis) ??
-  ((callback: () => void) => globalThis.setTimeout(callback, 300))
-scheduleIdle(() => board3d.preload())
