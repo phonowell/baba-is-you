@@ -16,6 +16,7 @@ import {
 import type { Board3dRendererViewController } from './board-3d-renderer-view.js'
 
 import type { GameState, GameStatus, Item } from '../logic/types.js'
+import type { Board3dQuality } from './board-3d-quality.js'
 import type { Board3dEffects, BoardFxSpot } from './board-3d-effects.js'
 import { pickBoardCell } from './board-3d-hover.js'
 import type { BoardHoverVisual, BoardPickRect } from './board-3d-hover.js'
@@ -29,8 +30,7 @@ import type {
   SyncEntityNodesDeps,
 } from './board-3d-node-types.js'
 
-const { ACTIVE_RENDER_INTERVAL_MS, SPRITE_FRAME_MS, IDLE_TICK_MS } =
-  BOARD3D_ANIMATION_CONFIG
+const { SPRITE_FRAME_MS, IDLE_TICK_MS } = BOARD3D_ANIMATION_CONFIG
 
 const { CARD_BASE_Z } = BOARD3D_LAYOUT_CONFIG
 
@@ -81,40 +81,26 @@ type CreateBoard3dRendererRuntimeArgs = {
     facing?: CardFacing,
   ) => PoseStepResult
   syncNodes?: (state: GameState, deps: SyncEntityNodesDeps) => void
-  // Pixel-particle + postfx mood layer; optional so tests can run headless.
-  effects?: Board3dEffects | null
-  // Hover highlight quad + the screen-point→cell raycast; both optional so
-  // headless tests can stub the seam.
-  hover?: BoardHoverVisual | null
+  effects: Omit<Board3dEffects, 'warmupMesh'>
+  hover: BoardHoverVisual
   pickCell?: typeof pickBoardCell
-  requestFrame?: RequestFrame | null
-  cancelFrame?: CancelFrame | null
-  advanceSpriteFrames?: (frameIx: number) => number
-  scheduleTimer?: ScheduleTimer | null
-  cancelTimer?: CancelTimer | null
+  requestFrame?: RequestFrame
+  cancelFrame?: CancelFrame
+  advanceSpriteFrames: (frameIx: number) => number
+  scheduleTimer?: ScheduleTimer
+  cancelTimer?: CancelTimer
   // Mirrors node transforms into the instanced batches; returns true when
   // the shadow-map caster set changed (node add/remove, spec or castShadow
   // swap — pure wobble-frame migrations don't count).
   // `dirty` scopes matrix uploads: the nodes posed this tick, or null for
   // a full rewrite (post-sync, when transforms may be written directly).
-  // Optional so headless tests can run without the batch layer.
-  syncBatches?: (
+  syncBatches: (
     nodes: ReadonlyMap<number, EntityNode>,
     dirty: ReadonlySet<EntityNode> | null,
   ) => boolean
-  // Adaptive quality ladder: sampled once per consecutive animating frame
-  // with the RAF gap; returns true when a tier drop was applied. `tier`
-  // reports the current ladder position for diagnostics.
-  // Optional so headless tests can run without it.
-  quality?: {
-    observeFrame: (gapMs: number, nowMs: number) => boolean
-    tier?: () => number
-    renderIntervalMs?: () => number
-  } | null
-  // Attaches throwaway meshes exercising the per-spec material programs
-  // during a warm-up render; called around the render, returns cleanup.
-  // Optional: without it prewarm compiles only the always-present passes.
-  prewarmScene?: (render: () => void) => void
+  quality: Board3dQuality
+  // The factory attaches temporary shader stand-ins around this render.
+  prewarmScene: (render: () => void) => void
   // Viewport size changes arrive via observer instead of per-tick layout
   // reads; return value unsubscribes, null falls back to per-tick reads.
   observeResize?: (
@@ -166,17 +152,17 @@ export const createBoard3dRendererRuntime = (
     rebuildGround = rebuildGroundVisuals,
     applyNodePoseStep = applyNodePose,
     syncNodes = syncEntityNodes,
-    effects = null,
-    hover = null,
+    effects,
+    hover,
     pickCell = pickBoardCell,
-    requestFrame = null,
-    cancelFrame = null,
-    advanceSpriteFrames = null,
-    scheduleTimer = null,
-    cancelTimer = null,
-    syncBatches = null,
-    quality = null,
-    prewarmScene = null,
+    requestFrame,
+    cancelFrame,
+    advanceSpriteFrames,
+    scheduleTimer,
+    cancelTimer,
+    syncBatches,
+    quality,
+    prewarmScene,
     observeResize,
   } = args
 
@@ -197,8 +183,7 @@ export const createBoard3dRendererRuntime = (
     observer.observe(el)
     return () => observer.disconnect()
   }
-  const observeResizeImpl =
-    observeResize === undefined ? observeResizeDefault : observeResize
+  const observeResizeImpl = observeResize ?? observeResizeDefault
 
   let container: HTMLElement | null = null
   let boardWidth = 0
@@ -246,7 +231,7 @@ export const createBoard3dRendererRuntime = (
   let prevTickMs = 0
   let prevTickAnimated = false
   let nextRenderMs = -Infinity
-  let lastRenderIntervalMs = ACTIVE_RENDER_INTERVAL_MS
+  let lastRenderIntervalMs = quality.renderIntervalMs()
   let prewarmed = false
 
   // A particle burst's launch point is the card's live tweened position.
@@ -318,7 +303,7 @@ export const createBoard3dRendererRuntime = (
   }
 
   const playStatusFx = (state: GameState, nowMs: number): void => {
-    if (!effects || state.status === fxStatus) return
+    if (state.status === fxStatus) return
     fxStatus = state.status
     if (state.status === 'win') {
       const spots = celebrationSpots(state)
@@ -402,32 +387,30 @@ export const createBoard3dRendererRuntime = (
 
       // Particle bursts fire once per transition, at the moment the node's
       // own animation starts (board-entry spawns may be staggered).
-      if (effects) {
-        if (
-          node.spawnStartMs !== null &&
-          !node.spawnFxDone &&
-          nowMs >= node.spawnStartMs
-        ) {
-          node.spawnFxDone = true
-          effects.spawnPuff(node.toX, node.toY, node.toBaseZ, node.fxColors)
-        }
-        if (node.despawnStartMs !== null && !node.despawnFxDone) {
-          node.despawnFxDone = true
-          effects.despawnPoof(node.toX, node.toY, node.toBaseZ, node.fxColors)
-        }
-        // Rule sparkles/motes fire once the armed pulse actually starts —
-        // formation staggers push pulseStartMs into the near future.
-        if (
-          !node.ruleFxDone &&
-          node.pulseStartMs !== null &&
-          nowMs >= node.pulseStartMs
-        ) {
-          node.ruleFxDone = true
-          if (node.pulseKind === 'rule-on') {
-            effects.ruleSparkle(node.toX, node.toY, node.toBaseZ)
-          } else if (node.pulseKind === 'rule-off') {
-            effects.rulePuff(node.toX, node.toY, node.toBaseZ)
-          }
+      if (
+        node.spawnStartMs !== null &&
+        !node.spawnFxDone &&
+        nowMs >= node.spawnStartMs
+      ) {
+        node.spawnFxDone = true
+        effects.spawnPuff(node.toX, node.toY, node.toBaseZ, node.fxColors)
+      }
+      if (node.despawnStartMs !== null && !node.despawnFxDone) {
+        node.despawnFxDone = true
+        effects.despawnPoof(node.toX, node.toY, node.toBaseZ, node.fxColors)
+      }
+      // Rule sparkles/motes fire once the armed pulse actually starts —
+      // formation staggers push pulseStartMs into the near future.
+      if (
+        !node.ruleFxDone &&
+        node.pulseStartMs !== null &&
+        nowMs >= node.pulseStartMs
+      ) {
+        node.ruleFxDone = true
+        if (node.pulseKind === 'rule-on') {
+          effects.ruleSparkle(node.toX, node.toY, node.toBaseZ)
+        } else if (node.pulseKind === 'rule-off') {
+          effects.rulePuff(node.toX, node.toY, node.toBaseZ)
         }
       }
     }
@@ -439,7 +422,7 @@ export const createBoard3dRendererRuntime = (
     const nodesRemoved = leavingDoneIds.length > 0
 
     // Particles and the mood timeline keep the frame loop alive on their own.
-    if (effects?.update(nowMs)) hasAnimation = true
+    if (effects.update(nowMs)) hasAnimation = true
 
     // Adaptive quality ladder: only the gap between two consecutive
     // animating ticks measures real pacing. The cap keeps tab-switch /
@@ -447,13 +430,12 @@ export const createBoard3dRendererRuntime = (
     // the resized buffers never show a stale image.
     const animationEnded = prevTickAnimated && !hasAnimation
     if (hasAnimation && prevTickAnimated && nowMs - prevTickMs <= 100) {
-      if (quality?.observeFrame(nowMs - prevTickMs, nowMs)) needsRender = true
+      if (quality.observeFrame(nowMs - prevTickMs, nowMs)) needsRender = true
     }
     prevTickAnimated = hasAnimation
     prevTickMs = nowMs
 
-    const castersChanged =
-      syncBatches?.(nodes, batchAllDirty ? null : posedNodes) === true
+    const castersChanged = syncBatches(nodes, batchAllDirty ? null : posedNodes)
     batchAllDirty = false
     posedNodes.clear()
     // Accumulate: a frame that skips the render must not drop the flag —
@@ -465,18 +447,14 @@ export const createBoard3dRendererRuntime = (
 
     // Advance the deadline by fixed intervals so high-refresh displays
     // alternate vsync slots instead of drifting below the target rate.
-    const renderIntervalMs =
-      quality?.renderIntervalMs?.() ?? ACTIVE_RENDER_INTERVAL_MS
+    const renderIntervalMs = quality.renderIntervalMs()
     if (renderIntervalMs !== lastRenderIntervalMs) nextRenderMs = -Infinity
     const renderDue = nowMs >= nextRenderMs - 1
     const renderImmediately =
       needsRender || viewportChanged || nodesRemoved || animationEnded
-    if (
-      renderImmediately ||
-      (hasAnimation && renderDue)
-    ) {
+    if (renderImmediately || (hasAnimation && renderDue)) {
       const shadowMap = renderer.shadowMap
-      if (shadowMap && shadowDirty) {
+      if (shadowDirty) {
         shadowMap.needsUpdate = true
         shadowDirty = false
       }
@@ -505,7 +483,7 @@ export const createBoard3dRendererRuntime = (
   // frames dedupe to the SPRITE_FRAME_MS tick, idle-motion cards re-pose
   // every fire, and a render is scheduled only when something changed.
   const onSpriteTimer = (): void => {
-    if (disposed || !advanceSpriteFrames) return
+    if (disposed) return
     if (!container || !container.isConnected) return
     // Background tabs throttle RAF away but keep intervals at ~1Hz — skip
     // the scan entirely; the next visible fire re-derives the frame index
@@ -543,7 +521,7 @@ export const createBoard3dRendererRuntime = (
   }
 
   const startSpriteTimer = (): void => {
-    if (!advanceSpriteFrames || spriteTimerId !== null || disposed) return
+    if (spriteTimerId !== null || disposed) return
     spriteTimerId = scheduleSpriteTimer(
       onSpriteTimer,
       Math.min(SPRITE_FRAME_MS, IDLE_TICK_MS),
@@ -566,9 +544,6 @@ export const createBoard3dRendererRuntime = (
     stopSpriteTimer()
     if (!container) return
     container.classList.remove('board-3d')
-    if (container.dataset.clayPreset === 'single') {
-      delete container.dataset.clayPreset
-    }
     if (renderer.domElement.parentElement === container)
       renderer.domElement.remove()
     container = null
@@ -578,14 +553,10 @@ export const createBoard3dRendererRuntime = (
     if (disposed) return
     if (container && container !== nextContainer) {
       container.classList.remove('board-3d')
-      if (container.dataset.clayPreset === 'single') {
-        delete container.dataset.clayPreset
-      }
     }
 
     container = nextContainer
     container.classList.add('board-3d')
-    container.dataset.clayPreset = 'single'
 
     if (renderer.domElement.parentElement !== container) {
       container.textContent = ''
@@ -600,10 +571,10 @@ export const createBoard3dRendererRuntime = (
     resizeDirty = false
     // Mount can re-run on the same container — swap observers, don't pile up.
     stopObservingResize?.()
-    stopObservingResize = observeResizeImpl?.(container, () => {
+    stopObservingResize = observeResizeImpl(container, () => {
       resizeDirty = true
       ensureFrame()
-    }) ?? null
+    })
     resizeObserved = stopObservingResize !== null
     startSpriteTimer()
     ensureFrame()
@@ -617,14 +588,14 @@ export const createBoard3dRendererRuntime = (
     needsRender = true
     resizeDirty = true
     shadowDirty = true
-    effects?.clear()
+    effects.clear()
     // A remount re-syncs the same state object only through the idempotent
     // path, so resetting here keeps a stored win/lose ready to replay.
     fxStatus = 'playing'
 
     releaseContainer()
     hoverCell = null
-    hover?.clear()
+    hover.clear()
   }
 
   const sync = (state: GameState): void => {
@@ -647,7 +618,7 @@ export const createBoard3dRendererRuntime = (
       // The parked cursor may now sit on a different cell — drop the stale
       // marker; the next hover pass re-picks against the new dimensions.
       hoverCell = null
-      hover?.clear()
+      hover.clear()
     }
 
     viewController.applyReadabilityGuard(state)
@@ -683,7 +654,7 @@ export const createBoard3dRendererRuntime = (
     ) {
       if (hoverCell) {
         hoverCell = null
-        hover?.clear()
+        hover.clear()
       }
       return null
     }
@@ -697,8 +668,8 @@ export const createBoard3dRendererRuntime = (
     )
     if (cell?.x === hoverCell?.x && cell?.y === hoverCell?.y) return cell
     hoverCell = cell
-    if (cell) hover?.setCell(cell.x, cell.y, boardWidth, boardHeight)
-    else hover?.clear()
+    if (cell) hover.setCell(cell.x, cell.y, boardWidth, boardHeight)
+    else hover.clear()
     needsRender = true
     ensureFrame()
     return cell
@@ -707,7 +678,7 @@ export const createBoard3dRendererRuntime = (
   const clearHover = (): void => {
     if (hoverCell === null) return
     hoverCell = null
-    hover?.clear()
+    hover.clear()
     needsRender = true
     ensureFrame()
   }
@@ -716,8 +687,8 @@ export const createBoard3dRendererRuntime = (
     if (disposed) return
     disposed = true
     unmount()
-    effects?.dispose()
-    hover?.dispose()
+    effects.dispose()
+    hover.dispose()
     groundVisuals = disposeResources(groundVisuals)
     container = null
   }
@@ -732,12 +703,10 @@ export const createBoard3dRendererRuntime = (
     // prewarmed flips only on success: a failed warm render lets the next
     // preload retry.
     const warmRender = (): void => {
-      const shadowMap = renderer.shadowMap
-      if (shadowMap) shadowMap.needsUpdate = true
+      renderer.shadowMap.needsUpdate = true
       composer.render()
     }
-    if (prewarmScene) prewarmScene(warmRender)
-    else warmRender()
+    prewarmScene(warmRender)
     prewarmed = true
   }
 
@@ -750,6 +719,6 @@ export const createBoard3dRendererRuntime = (
     clearHover,
     prewarm,
     isPrewarmed: () => prewarmed,
-    qualityTier: () => quality?.tier?.() ?? 0,
+    qualityTier: () => quality.tier(),
   }
 }

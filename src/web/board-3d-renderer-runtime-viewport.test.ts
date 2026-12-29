@@ -13,7 +13,7 @@ import type { RuntimeArgs } from './board-3d-renderer-runtime-fixtures.js'
 
 type HoverStub = {
   calls: { setCell: Array<[number, number]>; clears: number; disposes: number }
-  hover: NonNullable<RuntimeArgs['hover']>
+  hover: RuntimeArgs['hover']
 }
 
 const createHoverStub = (): HoverStub => {

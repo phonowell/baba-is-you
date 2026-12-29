@@ -19,10 +19,11 @@ the same sprite data; it does not replace gameplay rendering.
 | Resource teardown | `board-3d-renderer-dispose.ts` |
 
 The factory owns renderer, composer, geometry and texture caches. Runtime owns
-per-board activity; tests inject frame/timer scheduling, resize observation,
-effects, picking, node sync/pose and ground rebuilding. Test this boundary rather
-than only pure shared math. Shared cached resources need an explicit owner;
-per-renderer disposal must not invalidate a resource another renderer uses.
+per-board activity. Effects, hover, batch sync, sprite updates, shader warm-up
+and quality control are required factory dependencies. Runtime tests provide
+substitutes in the fixture and control frame scheduling, timers and resize
+observation. Shared cached resources need an explicit owner. Disposing one
+renderer must preserve resources another renderer uses.
 
 ## Visual pipeline
 

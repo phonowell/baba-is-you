@@ -341,19 +341,3 @@ test('board-3d runtime stops the sprite timer and ignores fires after dispose', 
   timers[0]!()
   assert.equal(advances.length, 0)
 })
-
-test('board-3d runtime skips the sprite timer when no frame advancer is wired', () => {
-  const timers: Array<() => void> = []
-  const runtime = createRuntime({
-    scheduleTimer: (callback) => {
-      timers.push(callback)
-      return timers.length
-    },
-    cancelTimer: () => undefined,
-  })
-  const container = createContainer()
-
-  runtime.mount(container)
-
-  assert.equal(timers.length, 0)
-})

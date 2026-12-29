@@ -26,7 +26,6 @@ export const createState = (
 })
 
 export const createContainer = (): TestContainer => {
-  const dataset: DOMStringMap = {}
   const classSet = new Set<string>()
   const classList = {
     add: (value: string) => {
@@ -50,7 +49,6 @@ export const createContainer = (): TestContainer => {
     isConnected: true,
     clientWidth: 640,
     clientHeight: 480,
-    dataset,
     classList,
     textContent: '',
     appendChild: <T extends Node>(child: T): T => {
@@ -106,31 +104,21 @@ export const createNode = (): EntityNode =>
     pulseKind: null,
   }) as unknown as EntityNode
 
-export const createRuntime = (overrides: {
-  nodes?: Map<number, EntityNode>
-  applyNodePoseStep?: RuntimeArgs['applyNodePoseStep']
-  syncNodes?: RuntimeArgs['syncNodes']
-  rebuildGround?: RuntimeArgs['rebuildGround']
-  disposeResources?: RuntimeArgs['disposeResources']
+type RuntimeOverrides = Partial<Pick<RuntimeArgs,
+  | 'nodes' | 'applyNodePoseStep' | 'syncNodes' | 'rebuildGround'
+  | 'disposeResources' | 'entityGroup' | 'effects' | 'hover' | 'pickCell'
+  | 'requestFrame' | 'cancelFrame' | 'advanceSpriteFrames' | 'scheduleTimer'
+  | 'cancelTimer' | 'syncBatches' | 'prewarmScene' | 'observeResize'
+>> & {
   composerRender?: () => void
   viewUpdateViewport?: RuntimeArgs['viewController']['updateViewport']
-  entityGroup?: RuntimeArgs['entityGroup']
-  effects?: RuntimeArgs['effects']
-  hover?: RuntimeArgs['hover']
-  pickCell?: RuntimeArgs['pickCell']
-  requestFrame?: RuntimeArgs['requestFrame']
-  cancelFrame?: RuntimeArgs['cancelFrame']
-  advanceSpriteFrames?: RuntimeArgs['advanceSpriteFrames']
-  scheduleTimer?: RuntimeArgs['scheduleTimer']
-  cancelTimer?: RuntimeArgs['cancelTimer']
-  syncBatches?: RuntimeArgs['syncBatches']
-  quality?: RuntimeArgs['quality']
-  prewarmScene?: RuntimeArgs['prewarmScene']
-  observeResize?: RuntimeArgs['observeResize']
+  quality?: Partial<RuntimeArgs['quality']>
   shadowMap?: { enabled: boolean; autoUpdate: boolean; needsUpdate: boolean }
-}) => {
-  const scheduledCallbacks: FrameRequestCallback[] = []
-  const scheduledTimers: Array<() => void> = []
+}
+
+export const createRuntime = ({
+  composerRender, viewUpdateViewport, shadowMap, quality, ...overrides
+}: RuntimeOverrides) => {
   const rendererDomElement = {
     parentElement: null as HTMLElement | null,
     remove: () => {
@@ -139,69 +127,55 @@ export const createRuntime = (overrides: {
   }
   const renderer = {
     domElement: rendererDomElement,
-    shadowMap: overrides.shadowMap ?? {
+    shadowMap: shadowMap ?? {
       enabled: true,
       autoUpdate: false,
       needsUpdate: false,
     },
-  } as unknown as Parameters<typeof createBoard3dRendererRuntime>[0]['renderer']
+  } as unknown as RuntimeArgs['renderer']
   const composer = {
-    render: overrides.composerRender ?? (() => undefined),
-  } as unknown as Parameters<typeof createBoard3dRendererRuntime>[0]['composer']
-  const world = {} as Parameters<typeof createBoard3dRendererRuntime>[0]['world']
-  const entityGroup = overrides.entityGroup ?? new Group()
+    render: composerRender ?? (() => undefined),
+  } as unknown as RuntimeArgs['composer']
+  const world = {} as RuntimeArgs['world']
   const viewController = {
-    updateViewport: overrides.viewUpdateViewport ?? (() => false),
+    updateViewport: viewUpdateViewport ?? (() => false),
     updateCamera: () => undefined,
     setPixelRatioCap: () => false,
     applyReadabilityGuard: () => undefined,
     setFxMood: () => undefined,
   }
 
-  const args: RuntimeArgs = {
+  const noop = () => undefined
+  return createBoard3dRendererRuntime({
     renderer,
     composer,
     world,
-    entityGroup,
+    entityGroup: new Group(),
     viewController,
-    nodes: overrides.nodes ?? new Map<number, EntityNode>(),
+    nodes: new Map(),
     getVisual: () => ({}) as never,
     createNode: () => createNode(),
     camera: new PerspectiveCamera(),
-    disposeResources:
-      overrides.disposeResources ??
-      ((groundVisuals) => groundVisuals),
-  }
-
-  if (overrides.rebuildGround) args.rebuildGround = overrides.rebuildGround
-  if (overrides.applyNodePoseStep)
-    args.applyNodePoseStep = overrides.applyNodePoseStep
-  if (overrides.syncNodes) args.syncNodes = overrides.syncNodes
-  if (overrides.effects) args.effects = overrides.effects
-  if (overrides.hover) args.hover = overrides.hover
-  if (overrides.pickCell) args.pickCell = overrides.pickCell
-  args.requestFrame =
-    overrides.requestFrame ??
-    ((callback: FrameRequestCallback) => {
-      scheduledCallbacks.push(callback)
-      return scheduledCallbacks.length
-    })
-  args.cancelFrame = overrides.cancelFrame ?? (() => undefined)
-  if (overrides.advanceSpriteFrames)
-    args.advanceSpriteFrames = overrides.advanceSpriteFrames
-  args.scheduleTimer =
-    overrides.scheduleTimer ??
-    ((callback: () => void) => {
-      scheduledTimers.push(callback)
-      return scheduledTimers.length
-    })
-  args.cancelTimer = overrides.cancelTimer ?? (() => undefined)
-  if (overrides.syncBatches) args.syncBatches = overrides.syncBatches
-  if (overrides.quality !== undefined) args.quality = overrides.quality
-  if (overrides.prewarmScene !== undefined)
-    args.prewarmScene = overrides.prewarmScene
-  if (overrides.observeResize !== undefined)
-    args.observeResize = overrides.observeResize
-
-  return createBoard3dRendererRuntime(args)
+    disposeResources: (groundVisuals) => groundVisuals,
+    effects: {
+      spawnPuff: noop, despawnPoof: noop, ruleSparkle: noop, rulePuff: noop,
+      playWin: noop, playLose: noop, neutralMood: noop, update: () => false,
+      clear: noop, dispose: noop,
+    },
+    hover: { setCell: noop, clear: noop, dispose: noop },
+    quality: {
+      observeFrame: () => false,
+      renderIntervalMs: () => 1000 / 60,
+      tier: () => 0,
+      ...quality,
+    },
+    requestFrame: () => 1,
+    cancelFrame: noop,
+    scheduleTimer: () => 1,
+    cancelTimer: noop,
+    advanceSpriteFrames: () => 0,
+    syncBatches: () => false,
+    prewarmScene: (render) => render(),
+    ...overrides,
+  })
 }

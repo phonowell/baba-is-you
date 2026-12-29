@@ -214,8 +214,6 @@ test('board-3d runtime remount moves canvas ownership to the new container', () 
 
   assert.equal(firstContainer.classList.contains('board-3d'), false)
   assert.equal(secondContainer.classList.contains('board-3d'), true)
-  assert.equal(firstContainer.dataset.clayPreset, undefined)
-  assert.equal(secondContainer.dataset.clayPreset, 'single')
   assert.equal(firstAppendCount, 1)
   assert.equal(secondAppendCount, 1)
   assert.equal(callbacks.length, 1)
@@ -240,7 +238,6 @@ test('board-3d runtime remount on same container does not duplicate canvas work'
 
   assert.equal(appendCount, 1)
   assert.equal(container.classList.contains('board-3d'), true)
-  assert.equal(container.dataset.clayPreset, 'single')
 })
 
 test('board-3d runtime sync before mount is a no-op', () => {

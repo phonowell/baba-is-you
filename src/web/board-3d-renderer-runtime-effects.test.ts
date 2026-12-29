@@ -8,7 +8,6 @@ import {
   createRuntime,
 } from './board-3d-renderer-runtime-fixtures.js'
 
-import type { InstancedMesh } from 'three'
 import type { EntityNode } from './board-3d-node-types.js'
 
 type FxCalls = {
@@ -58,7 +57,6 @@ const createEffectsStub = (updateResult = false) => {
       calls.neutralMood += 1
     },
     update: () => updateResult,
-    warmupMesh: {} as InstancedMesh,
     clear: () => {
       calls.clear += 1
     },
