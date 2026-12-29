@@ -6,12 +6,11 @@ import {
   scoreFor,
   winDistance,
 } from './solve-frontier.js'
-import { boardActivity, layoutKey, stateKey } from './solve-state.js'
+import { layoutKey, stateKey } from './solve-state.js'
 import { prepareStep, step } from './step.js'
 import { isYouLike } from './step/shared.js'
 
 import type { SearchNode, SolveStrategy } from './solve-frontier.js'
-import type { BoardActivity } from './solve-state.js'
 import type { Direction, GameState, Item } from './types.js'
 
 export type { SolveStrategy }
@@ -68,11 +67,6 @@ const solvedAt = (node: SearchNode, expanded: number): SolveResult => ({
   state: node.state,
 })
 
-// A board with no `you`, no self-moving props and no wait-sensitive rules
-// can only produce no-op steps — expanding it churns five step() calls.
-const isStaticBoard = (activity: BoardActivity): boolean =>
-  !activity.hasYou && !activity.hasAuto && !activity.hasVirtualRules
-
 // Shared per-node guards for the search drivers: the deadline is sampled
 // every 1024 expansions (Date.now() is too hot to call per node). A node
 // at the cap is never expanded — its children would sit at maxDepth+1,
@@ -92,7 +86,7 @@ const searchGuard = (
 
 // One node's five-action expansion. The per-strategy differences (goal
 // test beyond `win`, transposition key, child score) are parameters; the
-// mechanics — stepping each action, dropping unchanged/`lose` results and
+// mechanics — stepping each action, dropping unchanged results and
 // enforcing the visited cap — are shared. Terminal outcomes come back as
 // 'solved'/'cutoff'; otherwise the scored children are returned for the
 // caller's own frontier.
@@ -103,7 +97,6 @@ type Expansion =
 
 const expandActions = (
   node: SearchNode,
-  activity: BoardActivity,
   caps: SolveCaps,
   visited: Set<bigint>,
   keyOf: (state: GameState) => bigint,
@@ -113,12 +106,6 @@ const expandActions = (
   const prepared = prepareStep(node.state)
   const children: SearchNode[] = []
   for (const action of ACTIONS) {
-    if (
-      action.direction === null &&
-      !activity.hasAuto &&
-      !activity.hasVirtualRules
-    )
-      continue
     const result =
       action.direction === null
         ? step(node.state, null)
@@ -190,11 +177,8 @@ const solveBeam = (initial: GameState, caps: SolveCaps): SolveResult => {
       if (node.state.status === 'win') return solvedAt(node, expanded)
       if (atCap) continue
       expanded += 1
-      const activity = boardActivity(node.state)
-      if (isStaticBoard(activity)) continue
       const expansion = expandActions(
         node,
-        activity,
         caps,
         visited,
         stateKey,
@@ -252,12 +236,8 @@ export const solveState = (
     if (guard) return guard
     expanded += 1
 
-    const activity = boardActivity(state)
-    if (isStaticBoard(activity)) continue
-
     const expansion = expandActions(
       node,
-      activity,
       caps,
       visited,
       stateKey,
@@ -305,12 +285,8 @@ export const solveToLayout = (
     if (guard) return guard
     expanded += 1
 
-    const activity = boardActivity(state)
-    if (isStaticBoard(activity)) continue
-
     const expansion = expandActions(
       node,
-      activity,
       caps,
       visited,
       layoutKey,
@@ -382,7 +358,7 @@ type MacroMove = {
   changed: boolean
 }
 
-const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
+const macroMoves = (state: GameState): MacroMove[] => {
   const { width, height } = state
   const cells = width * height
   const flags = new Uint8Array(cells)
@@ -611,16 +587,12 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
           const pushed = step(before, codeDirection.get(dir.code) ?? null)
           add(
             pathTo(node) + dir.code,
-            pushed.state,
+            pushed.changed ? pushed.state : before,
             changedAt[node] === 1 || pushed.changed,
           )
         }
       }
     }
-  }
-  if (activity.hasAuto || activity.hasVirtualRules) {
-    const waited = step(state, null)
-    add('w', waited.state, waited.changed)
   }
   // Degenerate boards (no reachable anything) still get raw nudges so the
   // search never goes silently dry on exotic rule sets.
@@ -630,6 +602,10 @@ const macroMoves = (state: GameState, activity: BoardActivity): MacroMove[] => {
       add(dir.code, result.state, result.changed)
     }
   }
+  // Keep wait independent of the flood. Even a board with no current
+  // player can gain one during conversion or resolve a pending contact.
+  const waited = step(state, null)
+  if (waited.changed) add('w', waited.state, true)
   return moves
 }
 
@@ -662,15 +638,8 @@ const solveMacro = (initial: GameState, caps: SolveCaps): SolveResult => {
     if (guard) return guard
     expanded += 1
 
-    const activity = boardActivity(state)
-    if (!activity.hasYou && !activity.hasAuto && !activity.hasVirtualRules)
-      continue
-
-    // Distinct macros regularly land on the same board (walks ending at
-    // neighboring cells, pushes that leave the layout untouched) — dedupe
-    // per expansion so each unique successor is queued and scored once.
-    const localKeys = new Set<bigint>()
-    for (const macro of macroMoves(state, activity)) {
+    // The shared visited set also deduplicates siblings on insertion.
+    for (const macro of macroMoves(state)) {
       if (!macro.changed) continue
       const next = macro.state
       if (next.status === 'win') {
@@ -684,7 +653,7 @@ const solveMacro = (initial: GameState, caps: SolveCaps): SolveResult => {
         }
       }
       const key = stateKey(next)
-      if (visited.has(key) || !localKeys.add(key)) continue
+      if (visited.has(key)) continue
       visited.add(key)
       if (visited.size > caps.maxStates) {
         return { kind: 'cutoff', reason: 'states', expanded }

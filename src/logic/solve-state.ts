@@ -1,86 +1,13 @@
-import { isYouLike } from './step/shared.js'
+import type { Direction, GameState, RuleCondition } from './types.js'
 
-import type { Direction, GameState, RuleCondition, RuleKind } from './types.js'
-
-// Props that move or otherwise change entities without player input. A
-// board with none of them (and no autonomous/empty/level-subject rules)
-// can only change through `you` movement, so `w` is provably a no-op
-// there — skipping it saves a full step() call per expanded node.
-// `more`/`boom` fire every step (dupes / detonation), `tele` re-rolls a
-// pad occupant's destination per turn, `often`/`seldom`/`idle` rules make
-// wait meaningful again, as do `empty is …`/`level is …` rules.
-const AUTO_PROPS = new Set([
-  'move',
-  'auto',
-  'fall',
-  'fallleft',
-  'fallright',
-  'fallup',
-  'chill',
-  'nudgeleft',
-  'nudgeright',
-  'nudgeup',
-  'nudgedown',
-  'turn',
-  'deturn',
-  'shift',
-  'back',
-  'more',
-  'boom',
-  'tele',
-])
-// `fear`/`follow`/`mimic` are rule kinds, never item props — their
-// autonomous movement only shows up in `state.rules`, so it must be
-// detected there rather than via AUTO_PROPS. `make`/`write` spawn every
-// turn — a board with no `you` can still change on a wait, so they count
-// as autonomous too.
-const AUTONOMOUS_RULE_KINDS = new Set<RuleKind>([
-  'fear',
-  'follow',
-  'make',
-  'mimic',
-  'write',
-])
-const TURN_SENSITIVE_CONDITIONS = new Set(['often', 'seldom', 'idle'])
 const ROLL_CONDITIONS = new Set(['often', 'seldom'])
 
 // Expansion can wrap conditions in an `and` composite (conditional
 // mimic copies) — kind checks must look through it.
-const conditionHasKind = (
-  condition: RuleCondition,
-  kinds: ReadonlySet<string>,
-): boolean =>
+const hasRollCondition = (condition: RuleCondition): boolean =>
   condition.kind === 'and'
-    ? condition.conditions.some((sub) => conditionHasKind(sub, kinds))
-    : kinds.has(condition.kind)
-
-export type BoardActivity = { hasYou: boolean; hasAuto: boolean; hasVirtualRules: boolean }
-
-export const boardActivity = (state: GameState): BoardActivity => {
-  let hasYou = false
-  let hasAuto = false
-  for (const item of state.items) {
-    if (isYouLike(item)) hasYou = true
-    if (item.props.some((prop) => AUTO_PROPS.has(prop))) hasAuto = true
-  }
-  let hasVirtualRules = false
-  let hasTurnRules = false
-  for (const rule of state.rules) {
-    if (rule.subject === 'empty' || rule.subject === 'level')
-      hasVirtualRules = true
-    if (AUTONOMOUS_RULE_KINDS.has(rule.kind)) hasAuto = true
-    if (
-      rule.condition &&
-      conditionHasKind(rule.condition, TURN_SENSITIVE_CONDITIONS)
-    )
-      hasTurnRules = true
-  }
-  return {
-    hasYou,
-    hasAuto: hasAuto || hasTurnRules,
-    hasVirtualRules,
-  }
-}
+    ? condition.conditions.some(hasRollCondition)
+    : ROLL_CONDITIONS.has(condition.kind)
 
 // `often`/`seldom` rolls, `chill` picks, and `tele` destinations are all
 // seeded by `turn` — merging same-layout boards across turns can prune a
@@ -90,11 +17,7 @@ export const boardActivity = (state: GameState): BoardActivity => {
 const isTurnSeeded = (state: GameState, chillOrTele: boolean): boolean => {
   if (chillOrTele) return true
   for (const rule of state.rules) {
-    if (
-      rule.condition &&
-      conditionHasKind(rule.condition, ROLL_CONDITIONS)
-    )
-      return true
+    if (rule.condition && hasRollCondition(rule.condition)) return true
     if (
       rule.kind === 'is-property' &&
       rule.subject === 'level' &&

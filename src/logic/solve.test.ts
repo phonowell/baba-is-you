@@ -41,6 +41,29 @@ test('solveState finds the shortest path and it replays to a win', () => {
   assert.equal(replayTo(initial, result.inputs).status, 'win')
 })
 
+test('conversion before control can lead to a replayable win in every strategy', () => {
+  const initial = createInitialState(parseLevel(
+    'Size 7x3; rock 1,1; flag 2,1; Rock 0,0; Is 1,0; Baba 2,0; Baba 4,0; Is 5,0; You 6,0; Flag 0,2; Is 1,2; Win 2,2',
+  ), 0)
+  assert.equal(replayTo(initial, 'wr').status, 'win')
+  for (const strategy of ['bfs', 'greedy', 'astar', 'wastar', 'beam', 'macro'] as const) {
+    const result = solveState(initial, { ...CAPS, maxDepth: 2 }, strategy)
+    assert.equal(result.kind, 'solved', strategy)
+    assert.equal(replayTo(initial, result.inputs).status, 'win', strategy)
+  }
+})
+
+test('a wait-only waypoint remains reachable when all directions leave the cell', () => {
+  const initial = createInitialState(parseLevel(
+    'Size 7x5; baba 3,2; rock 1,2; Rock 0,0; Is 1,0; Flag 2,0; Baba 4,0; Is 5,0; You 6,0',
+  ), 0)
+  const target = replayTo(initial, 'w')
+  assert.ok(target.items.some((item) => !item.isText && item.name === 'flag'))
+  const result = solveToLayout(initial, target, { ...CAPS, maxDepth: 1 })
+  assert.equal(result.kind, 'solved')
+  assert.equal(result.inputs, 'w')
+})
+
 test('solveState exhausts the frontier on a sealed level', () => {
   const initial = createInitialState(SEALED, 0)
   const result = solveState(initial, CAPS)

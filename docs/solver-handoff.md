@@ -3,7 +3,7 @@
 ## Scope and trusted boundaries
 
 `src/logic/solve.ts` searches through the real pure `step()` engine.
-`solve-state.ts` classifies board activity and computes search keys.
+`solve-state.ts` computes search keys.
 `solve-frontier.ts` owns node paths, queue ordering and heuristic scores.
 `src/tools/solve-levels.ts` owns CLI/IO. Replay format, golden source consistency
 and build binding belong to [Level data & goldens](./level-data.md).
@@ -21,7 +21,9 @@ report; recompute against the current campaign before resuming.
   Inspect the current key implementation before removing fields; equal visible
   positions do not imply equal futures.
 - `prepareStep` shares a non-idle rule frame among directional siblings; waits
-  use ordinary `step(state, null)`. A `changed: false` successor must keep the
+  use ordinary `step(state, null)` in all strategies. Conversion or contact can
+  change a board before the player gains control, so the engine decides whether
+  a wait advances the board. A `changed: false` successor must keep the
   original state, matching gameplay/replay consumption.
 - Macro floods reachable approaches and emits push/pull/goal/condition/door/tele
   intents using real intermediate steps. Its depth cap counts decisions while

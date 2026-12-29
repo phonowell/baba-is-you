@@ -44,6 +44,12 @@ ASCII 输入中的图例应保留文本与实体的区别、方向后缀和叠�
 
 验收：`src/logic/solve.test.ts` 核对 multiset-identity、layoutKey ignores turn 和 solveToLayout。
 
+### LEVEL-008 等待与无受控单位的求解
+
+等待能触发转换或接触结算。求解器应按 STEP-002 采用实际推进结果，即使初始棋盘没有受控实体也不能直接判定搜索耗尽。等待后出现受控实体且向右一步即可获胜时，各策略应给出可重放的解。若只有等待能在一步内到达目标布局，中间目标搜索应返回 `w`。
+
+验收：`src/logic/solve.test.ts` 核对 conversion before control 和 wait-only waypoint。
+
 ## 未决项
 
 当前求解样例没有直接覆盖超时退出和所有剪枝策略。超时或有限搜索未找到解时，关卡可解性仍待确认。录制回放只覆盖已有记录，不能推断未录制关卡的结果。
