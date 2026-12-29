@@ -17,17 +17,10 @@ type GoldenWithLevel = {
 const titleKey = (level: LevelData): string =>
   `${normalizeLevelTitle(level.title)}|${level.width}x${level.height}`
 
-// Exported for the golden store's loadedForLevel signature fallback —
-// the binding itself is a build-time/test-side tool now.
-export const itemSignature = levelItemSignature
-
 export type GoldenLevelBinding<G> = {
   // Campaign board entered from a map icon — the index is the level's
   // identity, resolved once at bind time.
   forLevelIndex: (index: number) => G | undefined
-  // A level object outside the campaign list (a replay's own recorded
-  // layout) — matched by identity, then by layout signature.
-  forLevel: (level: LevelData) => G | undefined
 }
 
 export const bindGoldensToLevels = <G extends GoldenWithLevel>(
@@ -45,13 +38,12 @@ export const bindGoldensToLevels = <G extends GoldenWithLevel>(
     return map
   }
   const byTitle = indicesBy(titleKey)
-  const bySignature = indicesBy(itemSignature)
+  const bySignature = indicesBy(levelItemSignature)
 
   const forIndex = new Map<number, G>()
-  const forSignature = new Map<string, G>()
 
   for (const golden of goldens) {
-    const signature = itemSignature(golden.level)
+    const signature = levelItemSignature(golden.level)
     const signatureHits = bySignature.get(signature) ?? []
     const titleHits = byTitle.get(titleKey(golden.level)) ?? []
     // The recorded layout is the binding's ground truth: a unique
@@ -70,7 +62,6 @@ export const bindGoldensToLevels = <G extends GoldenWithLevel>(
     if (index !== undefined && !forIndex.has(index)) {
       forIndex.set(index, golden)
     }
-    if (!forSignature.has(signature)) forSignature.set(signature, golden)
   }
 
   // Solver-emitted goldens carry their campaign index — the pin wins
@@ -80,14 +71,9 @@ export const bindGoldensToLevels = <G extends GoldenWithLevel>(
     if (golden.levelIndex === undefined || golden.levelIndex >= levels.length)
       continue
     const pinned = levels[golden.levelIndex]
-    if (pinned && itemSignature(pinned) === itemSignature(golden.level))
+    if (pinned && levelItemSignature(pinned) === levelItemSignature(golden.level))
       forIndex.set(golden.levelIndex, golden)
   }
 
-  return {
-    forLevelIndex: (index) => forIndex.get(index),
-    forLevel: (level) =>
-      goldens.find((golden) => golden.level === level) ??
-      forSignature.get(itemSignature(level)),
-  }
+  return { forLevelIndex: (index) => forIndex.get(index) }
 }

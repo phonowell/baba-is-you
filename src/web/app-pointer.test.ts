@@ -43,6 +43,7 @@ const pointerEvent = (
   overrides: Partial<AppPointerEvent> = {},
 ): AppPointerEvent => ({
   pointerId: 1,
+  pointerType: 'mouse',
   clientX: 100,
   clientY: 100,
   target: onBoard(),
@@ -80,9 +81,7 @@ const createContext = (options: ContextOptions = {}) => {
       commands.push(cmd)
       return options.handled?.(cmd) ?? true
     },
-    ...(options.mapViewportDelta
-      ? { mapViewportDelta: options.mapViewportDelta }
-      : {}),
+    mapViewportDelta: options.mapViewportDelta ?? ((dx, dy) => ({ dx, dy })),
     onHandledAction: () => {
       buzzes += 1
     },

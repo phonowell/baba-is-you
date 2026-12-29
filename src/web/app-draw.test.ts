@@ -150,7 +150,6 @@ test('createDraw mounts 3d board after deferred transition callback builds game 
       root,
       drawState: {
         prevMode: null,
-        prevShowDialog: false,
         prevBoardSignature: null,
         prevCellSize: null,
         gameView: null,
@@ -168,7 +167,10 @@ test('createDraw mounts 3d board after deferred transition callback builds game 
         hasNextLevel: true,
         canUndo: false,
       }),
+      hasGoldenReplay: () => false,
+      levelMenuNumber: (index) => index + 1,
       computeCellSize: () => 44,
+      paintMenuPreview: () => undefined,
       applyWithTransition: (fn) => {
         transitionCallbacks.push(fn)
       },
@@ -251,13 +253,14 @@ test('createDraw repaints the menu preview on both render paths', () => {
       root,
       drawState: {
         prevMode: null,
-        prevShowDialog: false,
         prevBoardSignature: null,
         prevCellSize: null,
         gameView: null,
       },
       menuLevels: [{ title: 'one' }, { title: 'two' }],
       getSnapshot: () => snapshot,
+      hasGoldenReplay: () => false,
+      levelMenuNumber: (index) => index + 1,
       computeCellSize: () => 44,
       paintMenuPreview: (target, index) => {
         assert.equal(target, canvas)

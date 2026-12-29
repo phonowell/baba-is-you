@@ -78,6 +78,12 @@ const createEventTarget = (matches: {
   return element as unknown as HTMLElement
 }
 
+const unexpectedReplay = {
+  openReplayConfirm: () => assert.fail('unexpected replay dialog'),
+  closeReplayConfirm: () => assert.fail('unexpected replay dismissal'),
+  playReplay: () => assert.fail('unexpected replay'),
+}
+
 const noopGameDeps = {
   canHandleGameAction: () => true,
   markGameActionHandled: () => {
@@ -96,6 +102,7 @@ test('createRootClickHandler toggles and closes the reference dialog', () => {
   let toggles = 0
   let closes = 0
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       toggles += 1
@@ -127,6 +134,7 @@ test('createRootClickHandler closes dialog only on backdrop clicks', () => {
   const backdrop = {} as HTMLElement
   const dialog = {} as HTMLElement
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       throw new Error('should not toggle dialog')
@@ -152,6 +160,7 @@ test('createRootClickHandler routes game-mode HUD buttons through commands', () 
   const commands: string[] = []
   let marks = 0
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       throw new Error('should not toggle dialog')
@@ -197,6 +206,7 @@ test('createRootClickHandler enters the clicked menu row directly', () => {
   const state: MutableViewState = { mode: 'menu', showReferenceDialog: false }
   const entered: number[] = []
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       throw new Error('should not toggle dialog')
@@ -225,6 +235,7 @@ test('createRootClickHandler ignores start-level clicks outside the menu', () =>
   const state: MutableViewState = { mode: 'game', showReferenceDialog: false }
   let entered = 0
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {},
     closeReferenceDialog: () => {},
@@ -249,6 +260,7 @@ test('createRootClickHandler ignores game actions while a dialog is open', () =>
   const state: MutableViewState = { mode: 'game', showReferenceDialog: true }
   const commands: string[] = []
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       throw new Error('should not toggle dialog')
@@ -281,6 +293,7 @@ test('createRootClickHandler asks before playing: play-replay opens the confirm,
   let closes = 0
   let plays = 0
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {},
     closeReferenceDialog: () => {},
@@ -333,6 +346,7 @@ test('createRootClickHandler follows a click landing on an SVG icon child', () =
   }
   let opens = 0
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {},
     closeReferenceDialog: () => {},
@@ -362,6 +376,7 @@ test('createRootClickHandler dismisses the replay confirm on backdrop clicks onl
   const confirmBackdrop = {} as HTMLElement
   const confirmDialog = {} as HTMLElement
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       throw new Error('should not toggle dialog')
@@ -392,6 +407,7 @@ test('createRootClickHandler ignores game actions while the replay confirm is op
   }
   const commands: string[] = []
   const handler = createRootClickHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     toggleReferenceDialog: () => {
       throw new Error('should not toggle dialog')
@@ -514,6 +530,7 @@ test('createWindowKeydownHandler closes open dialogs on Escape only', () => {
   let menuCalls = 0
   let gameCalls = 0
   const handler = createWindowKeydownHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     closeReferenceDialog: () => {
       closes += 1
@@ -562,6 +579,7 @@ test('createWindowKeydownHandler answers the replay confirm with Escape and Ente
   let prevented = 0
   let gameCalls = 0
   const handler = createWindowKeydownHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     closeReferenceDialog: () => {
       throw new Error('should not close reference dialog')
@@ -619,6 +637,7 @@ test('createWindowKeydownHandler respects cooldown and marks only handled input'
   let gameCalls = 0
   let canHandle = false
   const handler = createWindowKeydownHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     closeReferenceDialog: () => {
       throw new Error('should not close dialog')
@@ -668,6 +687,7 @@ test('createWindowKeydownHandler routes menu-mode keys to the menu handler', () 
   let marks = 0
   let prevented = 0
   const handler = createWindowKeydownHandler({
+    ...unexpectedReplay,
     viewState: createViewState(state),
     closeReferenceDialog: () => {
       throw new Error('should not close dialog on menu')

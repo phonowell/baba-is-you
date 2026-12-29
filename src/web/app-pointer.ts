@@ -8,18 +8,9 @@ type AppPointerViewState = {
   isReplayConfirmOpen: () => boolean
 }
 
-// Structural subset of PointerEvent so tests can drive the handlers with
-// plain objects, same trick input-web.ts uses for keyboard events.
-export type AppPointerEvent = {
-  pointerId: number
-  clientX: number
-  clientY: number
-  target: EventTarget | null
-  preventDefault: () => void
-  // Optional so test fixtures stay small; touch is the only type filtered
-  // out of hover reporting.
-  pointerType?: string
-}
+export type AppPointerEvent = Pick<PointerEvent,
+  'pointerId' | 'clientX' | 'clientY' | 'target' | 'preventDefault' | 'pointerType'
+>
 
 type AppPointerHandlerContext = {
   viewState: AppPointerViewState
@@ -29,14 +20,14 @@ type AppPointerHandlerContext = {
   // The forced-landscape frame on portrait phones rotates the whole app
   // (see style.css); client deltas are viewport-space, so they are mapped
   // back into app space before the gesture is classified.
-  mapViewportDelta?: (dx: number, dy: number) => { dx: number; dy: number }
+  mapViewportDelta: (dx: number, dy: number) => { dx: number; dy: number }
   // Haptics etc. — fired only when a command actually advanced the game.
-  onHandledAction?: () => void
+  onHandledAction: () => void
   // Cell hover: reported only while no press is captured, so a swipe
   // never reads as hover. `onBoardHoverEnd` fires when the pointer moves
   // off the board, the mode/dialog blocks hover, or a drag consumes it.
-  onBoardHover?: (board: HTMLElement, clientX: number, clientY: number) => void
-  onBoardHoverEnd?: () => void
+  onBoardHover: (board: HTMLElement, clientX: number, clientY: number) => void
+  onBoardHoverEnd: () => void
 }
 
 export type AppPointerHandlers = {
@@ -47,11 +38,6 @@ export type AppPointerHandlers = {
   onPointerLeave: () => void
 }
 
-const IDENTITY_DELTA = (dx: number, dy: number): { dx: number; dy: number } => ({
-  dx,
-  dy,
-})
-
 export const createAppPointerHandlers = (
   context: AppPointerHandlerContext,
 ): AppPointerHandlers => {
@@ -60,7 +46,7 @@ export const createAppPointerHandlers = (
     canHandleGameAction,
     markGameActionHandled,
     handleGameCommand,
-    mapViewportDelta = IDENTITY_DELTA,
+    mapViewportDelta,
     onHandledAction,
     onBoardHover,
     onBoardHoverEnd,
@@ -88,7 +74,7 @@ export const createAppPointerHandlers = (
     if (!canHandleGameAction()) return
     if (handleGameCommand(cmd)) {
       markGameActionHandled()
-      onHandledAction?.()
+      onHandledAction()
     }
   }
 
@@ -122,15 +108,15 @@ export const createAppPointerHandlers = (
       viewState.getMode() !== 'game' ||
       !boardReady()
     ) {
-      onBoardHoverEnd?.()
+      onBoardHoverEnd()
       return
     }
     const board = closestFromTarget(event.target, '.board')
     if (!board) {
-      onBoardHoverEnd?.()
+      onBoardHoverEnd()
       return
     }
-    onBoardHover?.(board, event.clientX, event.clientY)
+    onBoardHover(board, event.clientX, event.clientY)
   }
 
   const onPointerMove = (event: AppPointerEvent): void => {
@@ -141,7 +127,7 @@ export const createAppPointerHandlers = (
     if (event.pointerId !== activePointerId || consumed) return
     if (viewState.getMode() !== 'game' || !boardReady()) {
       resetDrag()
-      onBoardHoverEnd?.()
+      onBoardHoverEnd()
       return
     }
     const { dx, dy } = mapViewportDelta(
@@ -151,7 +137,7 @@ export const createAppPointerHandlers = (
     if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_MIN_PX) return
     consumed = true
     // The press turned into a swipe — drop the parked hover marker.
-    onBoardHoverEnd?.()
+    onBoardHoverEnd()
     dispatchGameCommand(mapBoardGesture({ dx, dy }))
   }
 
@@ -170,11 +156,11 @@ export const createAppPointerHandlers = (
 
   const onPointerCancel = (event: AppPointerEvent): void => {
     if (event.pointerId === activePointerId) resetDrag()
-    onBoardHoverEnd?.()
+    onBoardHoverEnd()
   }
 
   const onPointerLeave = (): void => {
-    onBoardHoverEnd?.()
+    onBoardHoverEnd()
   }
 
   return {

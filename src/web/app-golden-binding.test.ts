@@ -96,20 +96,3 @@ test('a golden carrying levelIndex wins its slot only while the layout agrees', 
   const binding2 = bindGoldensToLevels([inferred, stalePinned], campaign)
   assert.equal(binding2.forLevelIndex(0), inferred)
 })
-
-test('forLevel resolves a recorded layout by identity or signature', () => {
-  const recordedLevel = level('ONE', 'Baba 0,0; Is 1,0; You 2,0; baba 0,1')
-  const recording = golden('g/0-0', recordedLevel)
-  const binding = bindGoldensToLevels([recording], campaign)
-
-  // The store keeps the golden's own LevelData as customLevel during
-  // playback — the same object resolves without any signature work.
-  assert.equal(binding.forLevel(recordedLevel), recording)
-  // A re-parsed copy of the same board still resolves through the
-  // layout signature.
-  assert.equal(
-    binding.forLevel(level('ONE', 'Baba 0,0; Is 1,0; You 2,0; baba 0,1')),
-    recording,
-  )
-  assert.equal(binding.forLevel(level('OTHER', 'Baba 1,1')), undefined)
-})

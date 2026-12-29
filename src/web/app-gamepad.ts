@@ -50,31 +50,22 @@ type GamepadViewState = {
   getStatus: () => GameStatus
 }
 
-// Connect events carry the pad so the most recently connected one can
-// win the pick. The optional `unknown` param keeps one function type
-// compatible with window's EventListener and plain `() => void` test
-// harnesses — the GamepadEvent shape is asserted only at the point of
-// use.
+type ConnectionEvent = { gamepad: Pick<Gamepad, 'index'> }
+type ConnectionListener = (
+  type: 'gamepadconnected' | 'gamepaddisconnected',
+  listener: (event: ConnectionEvent) => void,
+) => void
+
 type GamepadEventTarget = {
-  addEventListener: (
-    type: string,
-    listener: (event?: unknown) => void,
-  ) => void
-  removeEventListener: (
-    type: string,
-    listener: (event?: unknown) => void,
-  ) => void
+  addEventListener: ConnectionListener
+  removeEventListener: ConnectionListener
 }
 
 type GamepadRuntimeContext = {
   viewState: GamepadViewState
   closeReferenceDialog: () => void
-  // Optional so older test fixtures keep compiling; absent keeps Select
-  // a no-op.
-  toggleReferenceDialog?: () => void
-  // Optional like the toggle above: absent keeps B inert on the replay
-  // confirm modal.
-  closeReplayConfirm?: () => void
+  toggleReferenceDialog: () => void
+  closeReplayConfirm: () => void
   canHandleGameAction: () => boolean
   markGameActionHandled: () => void
   handleGameCommand: (cmd: GameCommand) => boolean
@@ -109,12 +100,7 @@ export const createGamepadRuntime = (
     cancelFrame = (handle) => cancelAnimationFrame(handle),
   } = context
 
-  const eventTarget: GamepadEventTarget = context.eventTarget ?? {
-    addEventListener: (type, listener) =>
-      window.addEventListener(type, listener),
-    removeEventListener: (type, listener) =>
-      window.removeEventListener(type, listener),
-  }
+  const eventTarget: GamepadEventTarget = context.eventTarget ?? window
 
   let disposed = false
   let polling = false
@@ -233,7 +219,7 @@ export const createGamepadRuntime = (
     // Select toggles the controls reference — checked before the dialog
     // gate so it also closes the overlay it opened.
     if (inputs.has('select') && !prevInputs.has('select')) {
-      toggleReferenceDialog?.()
+      toggleReferenceDialog()
     }
 
     // Sampled AFTER the Select toggle: a same-frame Select+button chord
@@ -244,7 +230,7 @@ export const createGamepadRuntime = (
     if (dialogOpen) {
       // B is the cancel convention — Escape's counterpart on a pad.
       if (inputs.has('b') && !prevInputs.has('b')) {
-        if (confirmOpen) closeReplayConfirm?.()
+        if (confirmOpen) closeReplayConfirm()
         else closeReferenceDialog()
       }
       prevInputs = inputs
@@ -296,17 +282,13 @@ export const createGamepadRuntime = (
     scheduleNext()
   }
 
-  const padIndexOf = (event: unknown): number | undefined =>
-    (event as { gamepad?: { index?: number } } | undefined)?.gamepad?.index
-
-  const onGamepadConnected = (event?: unknown): void => {
-    const index = padIndexOf(event)
-    if (index !== undefined) preferredIndex = index
+  const onGamepadConnected = ({ gamepad }: ConnectionEvent): void => {
+    preferredIndex = gamepad.index
     ensurePolling()
   }
 
-  const onGamepadDisconnected = (event?: unknown): void => {
-    if (padIndexOf(event) === preferredIndex) preferredIndex = null
+  const onGamepadDisconnected = ({ gamepad }: ConnectionEvent): void => {
+    if (gamepad.index === preferredIndex) preferredIndex = null
     // A departing active pad needs no work here — the next tick's pick
     // falls back to another pad or stops polling on its own.
   }

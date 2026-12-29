@@ -23,8 +23,8 @@ type RootClickHandlerContext = {
   // The Solution button's confirmation modal: `play-replay` opens it,
   // `confirm-replay` commits (close + play), `cancel-replay` and the
   // backdrop dismiss it.
-  openReplayConfirm?: () => void
-  closeReplayConfirm?: () => void
+  openReplayConfirm: () => void
+  closeReplayConfirm: () => void
   canHandleGameAction: () => boolean
   markGameActionHandled: () => void
   handleGameCommand: (cmd: GameCommand) => boolean
@@ -34,7 +34,7 @@ type RootClickHandlerContext = {
   // Golden playback start: a UI action, not a game command — it stays
   // available while a replay owns the board so the button doubles as
   // "watch it again".
-  playReplay?: () => void
+  playReplay: () => void
 }
 
 export const createRootClickHandler = (
@@ -79,18 +79,18 @@ export const createRootClickHandler = (
       // Playback rebuilds the board from the golden — the button asks
       // first; only the dialog's own confirm runs the replay.
       if (action === 'play-replay') {
-        openReplayConfirm?.()
+        openReplayConfirm()
         return
       }
 
       if (action === 'confirm-replay') {
-        closeReplayConfirm?.()
-        playReplay?.()
+        closeReplayConfirm()
+        playReplay()
         return
       }
 
       if (action === 'cancel-replay') {
-        closeReplayConfirm?.()
+        closeReplayConfirm()
         return
       }
 
@@ -117,7 +117,7 @@ export const createRootClickHandler = (
       const dialog = target.closest<HTMLElement>(
         '[data-role="replay-confirm-dialog"]',
       )
-      if (backdrop && !dialog) closeReplayConfirm?.()
+      if (backdrop && !dialog) closeReplayConfirm()
       return
     }
 
@@ -171,8 +171,8 @@ type WindowKeydownHandlerContext = {
   closeReferenceDialog: () => void
   // Replay confirm modal keys: Escape cancels, Enter commits — the same
   // pair the dialog's own buttons fire.
-  closeReplayConfirm?: () => void
-  playReplay?: () => void
+  closeReplayConfirm: () => void
+  playReplay: () => void
   canHandleGameAction: () => boolean
   markGameActionHandled: () => void
   handleMenuEvent: (event: KeyboardEvent) => boolean
@@ -198,11 +198,11 @@ export const createWindowKeydownHandler = (
 
     if (viewState.isReplayConfirmOpen()) {
       if (event.key === 'Escape') {
-        closeReplayConfirm?.()
+        closeReplayConfirm()
         event.preventDefault()
       } else if (event.key === 'Enter') {
-        closeReplayConfirm?.()
-        playReplay?.()
+        closeReplayConfirm()
+        playReplay()
         event.preventDefault()
       }
       return

@@ -10,7 +10,6 @@ import type { AppMode, WebAppSnapshot } from './app-model.js'
 
 export type DrawState = {
   prevMode: AppMode | null
-  prevShowDialog: boolean
   prevBoardSignature: string | null
   prevCellSize: number | null
   gameView: ReturnType<typeof createGameView> | null
@@ -23,14 +22,14 @@ type CreateDrawOptions = {
   getSnapshot: () => WebAppSnapshot
   // Asked once per board build: the Replay button only renders when the
   // level on screen has a recorded golden.
-  hasGoldenReplay?: () => boolean
+  hasGoldenReplay: () => boolean
   // A level's number as the menu shows it — the grid's display order,
-  // not the campaign index. Defaults to campaign order (index + 1).
-  levelMenuNumber?: (levelIndex: number) => number
+  // not the campaign index.
+  levelMenuNumber: (levelIndex: number) => number
   computeCellSize: (state: GameState) => number
   // Repaints the menu's level-preview canvas for the highlighted index —
   // injected because the sprite painter lives in the web layer.
-  paintMenuPreview?: (canvas: HTMLCanvasElement, levelIndex: number) => void
+  paintMenuPreview: (canvas: HTMLCanvasElement, levelIndex: number) => void
   applyWithTransition: (fn: () => void) => void
   unmountBoard3d: () => void
   mountAndSyncBoard3d: (board: HTMLElement, state: GameState) => void
@@ -42,8 +41,8 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
     menuLevels,
     drawState,
     getSnapshot,
-    hasGoldenReplay = () => false,
-    levelMenuNumber = (index) => index + 1,
+    hasGoldenReplay,
+    levelMenuNumber,
     computeCellSize,
     paintMenuPreview,
     applyWithTransition,
@@ -60,8 +59,6 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
     container: HTMLElement,
     selected: number,
   ): boolean => {
-    if (typeof container.querySelector !== 'function') return false
-
     // Same clamp renderMenuHtml applies, so both paths agree on the index.
     const clamped = Math.min(
       Math.max(selected, 0),
@@ -81,10 +78,8 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
       target.setAttribute('aria-selected', 'true')
     }
     // Arrow/Page keys can land the selection off-screen — keep it visible
-    // with the smallest scroll that does so (jsdom-style fakes lack it).
-    if (typeof target.scrollIntoView === 'function') {
-      target.scrollIntoView({ block: 'nearest' })
-    }
+    // with the smallest scroll that does so.
+    target.scrollIntoView({ block: 'nearest' })
     // The preview panel doubles as a start button — keep its level index
     // on the selection so a click enters the highlighted board.
     const preview = container.querySelector<HTMLElement>('.menu-preview')
@@ -105,21 +100,16 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
     container: HTMLElement,
     selected: number,
   ): void => {
-    if (typeof container.querySelector !== 'function') return
     const cell = container.querySelector<HTMLElement>(
       `.menu-cell[data-level-index="${selected}"]`,
     )
-    if (cell && typeof cell.scrollIntoView === 'function') {
-      cell.scrollIntoView({ block: 'nearest' })
-    }
+    cell?.scrollIntoView({ block: 'nearest' })
   }
 
   const paintPreviewCanvas = (
     container: HTMLElement,
     levelIndex: number,
   ): void => {
-    if (!paintMenuPreview || typeof container.querySelector !== 'function')
-      return
     const canvas = container.querySelector<HTMLCanvasElement>(
       '.menu-preview-canvas',
     )
@@ -172,7 +162,6 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
       mode === 'game' ? `${levelIndex}:${state.width}x${state.height}` : null
     const boardChanged = nextBoardSignature !== drawState.prevBoardSignature
     drawState.prevMode = mode
-    drawState.prevShowDialog = showReferenceDialog
     drawState.prevBoardSignature = nextBoardSignature
 
     if (modeChanged || mode === 'menu' || boardChanged) {
@@ -189,7 +178,7 @@ export const createDraw = (options: CreateDrawOptions): (() => void) => {
         return
       }
 
-      if (mode !== 'game' || modeChanged || boardChanged) unmountBoard3d()
+      unmountBoard3d()
 
       applyWithTransition(() => {
         if (mode === 'menu') {

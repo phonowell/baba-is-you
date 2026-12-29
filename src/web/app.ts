@@ -134,7 +134,6 @@ const goldenNameForCurrentBoard = (): string | undefined => {
 
 const drawState: DrawState = {
   prevMode: null,
-  prevShowDialog: false,
   prevBoardSignature: null,
   prevCellSize: null,
   gameView: null,

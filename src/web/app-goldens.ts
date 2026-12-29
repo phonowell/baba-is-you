@@ -1,5 +1,5 @@
 import { parseLevel } from '../logic/parse-level.js'
-import { itemSignature } from './app-golden-binding.js'
+import { levelItemSignature } from '../logic/helpers.js'
 
 import type { LevelData } from '../logic/types.js'
 
@@ -113,11 +113,11 @@ export const createGoldenStore = (
   return {
     nameForLevelIndex: (levelIndex) => index[String(levelIndex)],
     loadedForLevel: (level) => {
-      const signature = itemSignature(level)
+      const signature = levelItemSignature(level)
       let signatureHit: GoldenReplay | undefined
       for (const golden of loadedByName.values()) {
         if (golden.level === level) return golden
-        if (!signatureHit && itemSignature(golden.level) === signature) {
+        if (!signatureHit && levelItemSignature(golden.level) === signature) {
           signatureHit = golden
         }
       }

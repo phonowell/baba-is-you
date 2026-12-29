@@ -34,7 +34,7 @@ type RuntimeOptions = {
 const createRuntime = (options: RuntimeOptions = {}) => {
   const frames: Array<(now: number) => void> = []
   const cancelled: number[] = []
-  const listeners = new Map<string, (event: unknown) => void>()
+  const listeners = new Map<string, (event: { gamepad: { index: number } }) => void>()
   const commands: GameCommand[] = []
   let pads: (GamepadSource | null)[] = []
   let marks = 0
